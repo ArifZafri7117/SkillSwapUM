@@ -13,7 +13,7 @@ public class AiHelper {
     private static final String CONFIG_FILE = "config.txt";
     private static final String LOG_FILE = "ai_log.txt";
     private static final String ENDPOINT_BASE =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=";
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=";
 
     private String loadApiKey() throws AiServiceException {
         File cfg = new File(CONFIG_FILE);
