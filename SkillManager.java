@@ -1,0 +1,158 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
+
+import java.io.*;
+
+public class SkillManager {
+    public User[] users = new User[50];
+    public int userCount = 0;
+
+    public SkillPost[] posts = new SkillPost[100];
+    public int postCount = 0;
+
+    public SwapRecord[] swaps = new SwapRecord[100];
+    public int swapCount = 0;
+
+    private AiStudyAdvisor advisor = new AiStudyAdvisor();
+
+    public SkillManager() {
+        loadData();
+        if (userCount == 0) {
+            users[userCount++] = new Undergraduate("S001", "Aisyah", 0);
+            users[userCount++] = new Postgraduate("P001", "Daniel", 0);
+            users[userCount++] = new Undergraduate("S002", "Priya", 0);
+
+            posts[postCount++] = new SkillPost("L1", "S001", "Aisyah", "Java OOP", "Calculus");
+            posts[postCount++] = new SkillPost("L2", "P001", "Daniel", "Python", "Writing");
+            posts[postCount++] = new SkillPost("L3", "S002", "Priya", "Calculus", "Java OOP");
+            saveData();
+        }
+    }
+
+    public User findUser(String id) {
+        for (int i = 0; i < userCount; i++) {
+            if (users[i].getId().equalsIgnoreCase(id.trim())) return users[i];
+        }
+        return null;
+    }
+
+    public void registerUser(String role, String id, String name) throws InvalidSwapException {
+        if (id == null || id.trim().isEmpty() || name == null || name.trim().isEmpty()) {
+            throw new InvalidSwapException("ID and Name cannot be empty.");
+        }
+        if (findUser(id) != null) {
+            throw new InvalidSwapException("User ID " + id + " already exists!");
+        }
+        users[userCount++] = "PG".equals(role)
+                ? new Postgraduate(id.trim().toUpperCase(), name.trim(), 0)
+                : new Undergraduate(id.trim().toUpperCase(), name.trim(), 0);
+        saveData();
+    }
+
+    public void addPost(String ownerId, String teach, String learn) throws InvalidSwapException {
+        User u = findUser(ownerId);
+        if (u == null) throw new InvalidSwapException("User ID not found.");
+        if (teach == null || teach.trim().isEmpty() || learn == null || learn.trim().isEmpty()) {
+            throw new InvalidSwapException("Please fill in both Teach and Learn skills.");
+        }
+        for (int i = 0; i < postCount; i++) {
+            if (posts[i].getOwnerId().equalsIgnoreCase(u.getId()) &&
+                posts[i].getTeachSkill().equalsIgnoreCase(teach.trim())) {
+                throw new InvalidSwapException("You already posted this skill!");
+            }
+        }
+        String postId = "L" + (postCount + 1);
+        posts[postCount++] = new SkillPost(postId, u.getId(), u.getName(), teach.trim(), learn.trim());
+        saveData();
+    }
+
+    public void doSwap(int postIndex, String requesterId) throws InvalidSwapException, QuotaExceededException {
+        if (postIndex < 0 || postIndex >= postCount) {
+            throw new InvalidSwapException("Please select a skill listing from the table first.");
+        }
+        SkillPost post = posts[postIndex];
+        User requester = findUser(requesterId);
+        User provider = findUser(post.getOwnerId());
+
+        if (requester == null) throw new InvalidSwapException("Invalid requester ID.");
+        if (post.getOwnerId().equalsIgnoreCase(requester.getId())) {
+            throw new InvalidSwapException("You cannot swap with your own listing!");
+        }
+        if (requester.getSwapsDone() >= requester.getMaxSwaps()) {
+            throw new QuotaExceededException(requester.getName() + " (" + requester.getRole() +
+                    ") reached max limit of " + requester.getMaxSwaps() + " swaps!");
+        }
+
+        requester.addSwap();
+        if (provider != null) provider.addSwap();
+        swaps[swapCount++] = new SwapRecord("SW" + (swapCount + 1), requester.getId(), post.getOwnerId(),
+                post.getTeachSkill() + " <-> " + post.getLearnSkill());
+        saveData();
+    }
+
+    public String askAi(String userId, String wantedTopic) throws InvalidSwapException {
+        User u = findUser(userId);
+        if (u == null) throw new InvalidSwapException("Select a valid student first.");
+        return advisor.recommend(u, wantedTopic, posts, postCount, users, userCount);
+    }
+
+    public void saveData() {
+        try (PrintWriter out = new PrintWriter(new FileWriter("users.txt"))) {
+            for (int i = 0; i < userCount; i++) out.println(users[i].toFileLine());
+        } catch (IOException e) { System.out.println("Save users error: " + e.getMessage()); }
+
+        try (PrintWriter out = new PrintWriter(new FileWriter("posts.txt"))) {
+            for (int i = 0; i < postCount; i++) out.println(posts[i].toFileLine());
+        } catch (IOException e) { System.out.println("Save posts error: " + e.getMessage()); }
+
+        try (PrintWriter out = new PrintWriter(new FileWriter("swaps.txt"))) {
+            for (int i = 0; i < swapCount; i++) out.println(swaps[i].toFileLine());
+        } catch (IOException e) { System.out.println("Save swaps error: " + e.getMessage()); }
+    }
+
+    public void loadData() {
+        File uf = new File("users.txt");
+        if (uf.exists()) {
+            try (BufferedReader br = new BufferedReader(new FileReader(uf))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String[] p = line.split("\\|");
+                    if (p.length == 4) {
+                        int done = Integer.parseInt(p[3]);
+                        users[userCount++] = "PG".equals(p[0])
+                                ? new Postgraduate(p[1], p[2], done)
+                                : new Undergraduate(p[1], p[2], done);
+                    }
+                }
+            } catch (Exception e) { System.out.println("Load users error: " + e.getMessage()); }
+        }
+
+        File pf = new File("posts.txt");
+        if (pf.exists()) {
+            try (BufferedReader br = new BufferedReader(new FileReader(pf))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String[] p = line.split("\\|");
+                    if (p.length == 5) {
+                        posts[postCount++] = new SkillPost(p[0], p[1], p[2], p[3], p[4]);
+                    }
+                }
+            } catch (Exception e) { System.out.println("Load posts error: " + e.getMessage()); }
+        }
+
+        File sf = new File("swaps.txt");
+        if (sf.exists()) {
+            try (BufferedReader br = new BufferedReader(new FileReader(sf))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String[] p = line.split("\\|");
+                    if (p.length == 4) {
+                        swaps[swapCount++] = new SwapRecord(p[0], p[1], p[2], p[3]);
+                    }
+                }
+            } catch (Exception e) { System.out.println("Load swaps error: " + e.getMessage()); }
+        }
+    }
+}
