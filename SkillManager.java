@@ -16,6 +16,7 @@ public class SkillManager {
     public int swapCount = 0;
 
     private AiStudyAdvisor advisor = new AiStudyAdvisor();
+    private AIHelper aiHelper = new AIHelper();
 
     public SkillManager() {
         loadData();
@@ -32,8 +33,13 @@ public class SkillManager {
     }
 
     public User findUser(String id) {
+        if (id == null) {
+            return null;
+        }
         for (int i = 0; i < userCount; i++) {
-            if (users[i].getId().equalsIgnoreCase(id.trim())) return users[i];
+            if (users[i].getId().equalsIgnoreCase(id.trim())) {
+                return users[i];
+            }
         }
         return null;
     }
@@ -53,7 +59,9 @@ public class SkillManager {
 
     public void addPost(String ownerId, String teach, String learn) throws InvalidSwapException {
         User u = findUser(ownerId);
-        if (u == null) throw new InvalidSwapException("User ID not found.");
+        if (u == null) {
+            throw new InvalidSwapException("User ID not found.");
+        }
         if (teach == null || teach.trim().isEmpty() || learn == null || learn.trim().isEmpty()) {
             throw new InvalidSwapException("Please fill in both Teach and Learn skills.");
         }
@@ -76,7 +84,9 @@ public class SkillManager {
         User requester = findUser(requesterId);
         User provider = findUser(post.getOwnerId());
 
-        if (requester == null) throw new InvalidSwapException("Invalid requester ID.");
+        if (requester == null) {
+            throw new InvalidSwapException("Invalid requester ID.");
+        }
         if (post.getOwnerId().equalsIgnoreCase(requester.getId())) {
             throw new InvalidSwapException("You cannot swap with your own listing!");
         }
@@ -86,30 +96,66 @@ public class SkillManager {
         }
 
         requester.addSwap();
-        if (provider != null) provider.addSwap();
-        swaps[swapCount++] = new SwapRecord("SW" + (swapCount + 1), requester.getId(), post.getOwnerId(),
-                post.getTeachSkill() + " <-> " + post.getLearnSkill());
+        if (provider != null) {
+            provider.addSwap();
+        }
+        swaps[swapCount++] = new SwapRecord(
+                "SW" + (swapCount + 1),
+                requester.getId(),
+                post.getOwnerId(),
+                post.getTeachSkill() + " <-> " + post.getLearnSkill()
+        );
         saveData();
     }
 
     public String askAi(String userId, String wantedTopic) throws InvalidSwapException {
         User u = findUser(userId);
-        if (u == null) throw new InvalidSwapException("Select a valid student first.");
-        return advisor.recommend(u, wantedTopic, posts, postCount, users, userCount);
+        if (u == null) {
+            throw new InvalidSwapException("Select a valid student first.");
+        }
+        if (wantedTopic == null || wantedTopic.trim().isEmpty()) {
+            throw new InvalidSwapException("Enter a topic you want to learn first.");
+        }
+
+        String cleanTopic = wantedTopic.trim();
+        String prompt = "You are a Universiti Malaya peer study advisor for SkillSwap UM. "
+                + "Student " + u.getName() + " (" + u.getRole() + ") wants to learn '" + cleanTopic + "'. "
+                + "Give a concise peer-swap tip and a short 3-step study plan.";
+
+        try {
+            return aiHelper.ask(prompt);
+        } catch (AIServiceException ex) {
+            String fallback = "[Fallback Mode — " + ex.getMessage() + "]\n"
+                    + advisor.recommend(u, cleanTopic, posts, postCount, users, userCount);
+            aiHelper.logReply(prompt, fallback);
+            return fallback;
+        }
     }
 
     public void saveData() {
         try (PrintWriter out = new PrintWriter(new FileWriter("users.txt"))) {
-            for (int i = 0; i < userCount; i++) out.println(users[i].toFileLine());
-        } catch (IOException e) { System.out.println("Save users error: " + e.getMessage()); }
+            for (int i = 0; i < userCount; i++) {
+                out.println(users[i].toFileLine());
+            }
+        } catch (IOException e) {
+            System.out.println("Save users error: " + e.getMessage());
+        }
 
         try (PrintWriter out = new PrintWriter(new FileWriter("posts.txt"))) {
-            for (int i = 0; i < postCount; i++) out.println(posts[i].toFileLine());
-        } catch (IOException e) { System.out.println("Save posts error: " + e.getMessage()); }
+            for (int i = 0; i < postCount; i++) {
+                out.println(posts[i].toFileLine());
+            }
+        } catch (IOException e) {
+            System.out.println("Save posts error: " + e.getMessage());
+        }
 
         try (PrintWriter out = new PrintWriter(new FileWriter("swaps.txt"))) {
-            for (int i = 0; i < swapCount; i++) out.println(swaps[i].toFileLine());
-        } catch (IOException e) { System.out.println("Save swaps error: " + e.getMessage()); }
+            for (int i = 0; i < swapCount; i++) {
+                out.println(swaps[i].toFileLine());
+            }
+        } catch (IOException e) {
+            System.out.println("Save swaps error: " + e.getMessage());
+        }
     }
 
     public void loadData() {
@@ -126,7 +172,9 @@ public class SkillManager {
                                 : new Undergraduate(p[1], p[2], done);
                     }
                 }
-            } catch (Exception e) { System.out.println("Load users error: " + e.getMessage()); }
+            } catch (Exception e) {
+                System.out.println("Load users error: " + e.getMessage());
+            }
         }
 
         File pf = new File("posts.txt");
@@ -139,7 +187,9 @@ public class SkillManager {
                         posts[postCount++] = new SkillPost(p[0], p[1], p[2], p[3], p[4]);
                     }
                 }
-            } catch (Exception e) { System.out.println("Load posts error: " + e.getMessage()); }
+            } catch (Exception e) {
+                System.out.println("Load posts error: " + e.getMessage());
+            }
         }
 
         File sf = new File("swaps.txt");
@@ -152,7 +202,11 @@ public class SkillManager {
                         swaps[swapCount++] = new SwapRecord(p[0], p[1], p[2], p[3]);
                     }
                 }
-            } catch (Exception e) { System.out.println("Load swaps error: " + e.getMessage()); }
+            } catch (Exception e) {
+                System.out.println("Load swaps error: " + e.getMessage());
+            }
         }
     }
 }
+
+   
