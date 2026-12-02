@@ -3,12 +3,12 @@
  * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
  */
 
-public class AiServiceException extends Exception {
-    public AiServiceException(String message) {
+public class AIServiceException extends Exception {
+    public AIServiceException(String message) {
         super(message);
     }
 
-    public AiServiceException(String message, Throwable cause) {
+    public AIServiceException(String message, Throwable cause) {
         super(message, cause);
     }
 }

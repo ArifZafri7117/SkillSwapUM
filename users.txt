@@ -1,0 +1,4 @@
+UG|S001|Aisyah|0
+PG|P001|Daniel|0
+UG|S002|Priya|0
+UG|666|Ahmad|0

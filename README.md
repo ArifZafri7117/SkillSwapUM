@@ -1,1 +1,121 @@
-# SkillSwapUM
+# SkillSwap UM — Peer Knowledge Sharing Platform
+
+A Java Swing application for Universiti Malaya students to exchange skills with
+each other. Undergraduates (UG) and postgraduates (PG) post skills they can
+teach and skills they want to learn, then perform swaps tracked with quotas and
+points. An AI Study Advisor (Google Gemini) suggests peer matches and study
+plans.
+
+## Requirements
+
+- Java 8 or newer (developed and tested with a standard JDK; compiles with `javac`).
+
+## How to Compile and Run
+
+```bash
+javac *.java
+java SkillSwapApp
+```
+
+Or open the project folder in NetBeans / any IDE and run `SkillSwapApp.java`.
+
+## AI Feature Setup (for evaluators)
+
+The AI Study Advisor routes every request through `AIHelper.ask(String prompt)`
+using `java.net.HttpURLConnection` (no external libraries; JSON is parsed with
+plain `String` methods).
+
+1. Get a free Google Gemini API key at https://aistudio.google.com/apikey
+2. Create a file named `config.txt` in the project root (next to the `.java`
+   files) with this content:
+
+   ```
+   API_KEY=YOUR_REAL_KEY_HERE
+   ```
+
+   A template `config.txt` is already provided — just replace
+   `YOUR_API_KEY_HERE` with your real key.
+
+3. Run the app and use the **Ask AI Matchmaker** panel.
+
+**Keep your real key private.** `config.txt` is listed in `.gitignore` and must
+never be committed to GitHub. A demo key placeholder is safe to commit; real
+keys are not.
+
+### Fallback Behaviour
+
+If `config.txt` is missing, the key is a placeholder, or there is no internet
+connection, `AIHelper` throws `AIServiceException`. The application catches it,
+prepends a clear `[Fallback Mode — ...]` message, and falls back to the local
+rule-based `AiStudyAdvisor` matching so the rest of the program keeps working.
+Every AI reply shown to the user (including fallback replies) is appended to
+`ai_log.txt`.
+
+## Data Storage (text files)
+
+All data is saved to plain `.txt` files in the working directory and reloaded
+automatically when the program restarts. Fields are separated by the `|`
+(pipe) character — one record per line.
+
+### users.txt — `role|id|name|swapsDone`
+
+```
+UG|S001|Aisyah|0
+PG|P001|Daniel|0
+```
+
+- `role`: `UG` (Undergraduate) or `PG` (Postgraduate)
+- `id`: student matric ID
+- `swapsDone`: number of completed swaps
+
+### posts.txt — `postId|ownerId|ownerName|teachSkill|learnSkill`
+
+```
+L1|S001|Aisyah|Java OOP|Calculus
+```
+
+- `postId`: listing ID (`L` + number)
+- `teachSkill`: skill the owner offers
+- `learnSkill`: skill the owner wants in return
+
+### swaps.txt — `swapId|requesterId|providerId|skillTopic`
+
+```
+SW1|S002|S001|Calculus <-> Java OOP
+```
+
+- `skillTopic`: format `taught skill <-> requested skill`
+
+### ai_log.txt
+
+Timestamped log of every AI prompt and reply shown to the user
+(`timestamp | PROMPT: ... | REPLY: ...`). Created automatically.
+
+## Business Rules
+
+- Every user role has its own menus/features; each role works through the same
+  GUI with role-specific quotas and points.
+- **Swap quota (polymorphism via abstract `User`):** Undergraduate max 3 swaps,
+  Postgraduate max 6 swaps. Exceeding the quota throws `QuotaExceededException`.
+- **Points:** UG earns 10 points per swap, PG earns 20.
+- Users cannot swap with their own listing, and cannot post the same teach
+  skill twice. Violations throw `InvalidSwapException`.
+- Invalid input (empty fields, unknown IDs, no listing selected) is caught and
+  shown as a dialog — the program never crashes.
+
+## Class Overview
+
+| Class | Purpose |
+|---|---|
+| `SkillSwapApp` | Swing GUI (marketplace, students, swap history, AI advisor, registration) |
+| `SkillManager` | Business logic, plain-array storage, text-file save/load |
+| `User` (abstract) | Parent class with `getRole`/`getMaxSwaps`/`getPoints` |
+| `Undergraduate` / `Postgraduate` | Subclasses overriding role, quota, and points |
+| `SkillPost` | A skill listing |
+| `SwapRecord` | A completed swap |
+| `AIHelper` | AI HTTP calls, JSON parsing, config.txt key, ai_log.txt logging |
+| `AiStudyAdvisor` | Local rule-based fallback advisor |
+| `InvalidSwapException` / `QuotaExceededException` / `AIServiceException` | Custom exceptions |
+
+Storage uses only plain Java arrays (`User[]`, `SkillPost[]`, `SwapRecord[]`)
+with separate `int` counters — no Java Collections Framework.

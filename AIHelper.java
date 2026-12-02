@@ -9,16 +9,16 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 
-public class AiHelper {
+public class AIHelper {
     private static final String CONFIG_FILE = "config.txt";
     private static final String LOG_FILE = "ai_log.txt";
     private static final String ENDPOINT_BASE =
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=";
 
-    private String loadApiKey() throws AiServiceException {
+    private String loadApiKey() throws AIServiceException {
         File cfg = new File(CONFIG_FILE);
         if (!cfg.exists() || !cfg.isFile()) {
-            throw new AiServiceException("Missing " + CONFIG_FILE + " file for AI API key.");
+            throw new AIServiceException("Missing " + CONFIG_FILE + " file for AI API key.");
         }
 
         try (BufferedReader br = new BufferedReader(
@@ -39,15 +39,15 @@ public class AiHelper {
                 }
             }
         } catch (IOException e) {
-            throw new AiServiceException("Failed to read " + CONFIG_FILE + ": " + e.getMessage(), e);
+            throw new AIServiceException("Failed to read " + CONFIG_FILE + ": " + e.getMessage(), e);
         }
 
-        throw new AiServiceException("No valid API key found in " + CONFIG_FILE + ".");
+        throw new AIServiceException("No valid API key found in " + CONFIG_FILE + ".");
     }
 
-    public String ask(String prompt) throws AiServiceException {
+    public String ask(String prompt) throws AIServiceException {
         if (prompt == null || prompt.trim().isEmpty()) {
-            throw new AiServiceException("AI prompt cannot be empty.");
+            throw new AIServiceException("AI prompt cannot be empty.");
         }
 
         String apiKey = loadApiKey();
@@ -76,20 +76,20 @@ public class AiHelper {
 
             String rawResponse = readAll(stream);
             if (statusCode < 200 || statusCode >= 300) {
-                throw new AiServiceException("AI API HTTP error (" + statusCode + "): " + rawResponse);
+                throw new AIServiceException("AI API HTTP error (" + statusCode + "): " + rawResponse);
             }
 
             String reply = extractTextFromJson(rawResponse);
             logReply(prompt.trim(), reply);
             return reply;
 
-        } catch (AiServiceException e) {
+        } catch (AIServiceException e) {
             logReply(prompt.trim(), "[AIServiceException] " + e.getMessage());
             throw e;
         } catch (Exception e) {
             String msg = "AI network/request failure: " + e.getMessage();
             logReply(prompt.trim(), "[AIServiceException] " + msg);
-            throw new AiServiceException(msg, e);
+            throw new AIServiceException(msg, e);
         } finally {
             if (conn != null) {
                 conn.disconnect();
@@ -112,25 +112,25 @@ public class AiHelper {
         return sb.toString().trim();
     }
 
-    private String extractTextFromJson(String json) throws AiServiceException {
+    private String extractTextFromJson(String json) throws AIServiceException {
         if (json == null || json.isEmpty()) {
-            throw new AiServiceException("Empty JSON response from AI service.");
+            throw new AIServiceException("Empty JSON response from AI service.");
         }
 
         String key = "\"text\"";
         int keyIdx = json.indexOf(key);
         if (keyIdx == -1) {
-            throw new AiServiceException("Could not find \"text\" field in AI JSON response.");
+            throw new AIServiceException("Could not find \"text\" field in AI JSON response.");
         }
 
         int colonIdx = json.indexOf(':', keyIdx + key.length());
         if (colonIdx == -1) {
-            throw new AiServiceException("Malformed JSON near \"text\" field.");
+            throw new AIServiceException("Malformed JSON near \"text\" field.");
         }
 
         int quoteStart = json.indexOf('"', colonIdx + 1);
         if (quoteStart == -1) {
-            throw new AiServiceException("Could not find opening quote of AI reply.");
+            throw new AIServiceException("Could not find opening quote of AI reply.");
         }
 
         StringBuilder out = new StringBuilder();
@@ -153,7 +153,7 @@ public class AiHelper {
             } else if (c == '"') {
                 String extracted = out.toString().trim();
                 if (extracted.isEmpty()) {
-                    throw new AiServiceException("Extracted AI reply text is empty.");
+                    throw new AIServiceException("Extracted AI reply text is empty.");
                 }
                 return extracted;
             } else {
@@ -161,7 +161,7 @@ public class AiHelper {
             }
         }
 
-        throw new AiServiceException("Unterminated string while parsing AI JSON response.");
+        throw new AIServiceException("Unterminated string while parsing AI JSON response.");
     }
 
     private String escapeJson(String text) {

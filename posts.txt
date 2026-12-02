@@ -1,0 +1,4 @@
+L1|S001|Aisyah|Java OOP|Calculus
+L2|P001|Daniel|Python|Writing
+L3|S002|Priya|Calculus|Java OOP
+L4|S001|Aisyah|violin|piano
