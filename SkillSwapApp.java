@@ -24,14 +24,15 @@ public class SkillSwapApp extends JFrame {
             new Color(0xFFEDCD), new Color(0xDAF4E9)};
     private static final Color[] DARK = {new Color(0xFFA79B), new Color(0xA8B6F2),
             new Color(0xFFCF78), new Color(0x98D6B6)};
-    private static final String[] TABS = {"Marketplace", "Students & Points", "Swap History", "Study Advisor"};
+    private static final String[] TABS = {"Marketplace", "Students & Points", "Messages", "Swap History", "Study Advisor"};
     private final SkillManager manager = new SkillManager();
+    private final ChatManager chat = new ChatManager(manager);
     private final CardLayout pages = new CardLayout();
     private final JPanel body = new JPanel(pages);
     private final JButton[] nav = new JButton[TABS.length];
     private final JButton profile = button("", Color.WHITE, INK);
     private final JPanel grid = panel(new GridLayout(0, 2, 12, 12));
-    private final JTextField search = new JTextField(22) {
+    private final JTextField search = new JTextField(22) { // placeholder painted when empty
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
             if (getText().isEmpty()) {
@@ -47,12 +48,19 @@ public class SkillSwapApp extends JFrame {
     private final JLabel partner = label("", 20, true), learn = label("", 15, true), teach = label("", 15, true);
     private final JPanel partnerBadge = rounded(new BorderLayout(), SURFACE, 16);
     private final JButton record = button("Record swap", PURPLE, Color.WHITE);
+    private final JButton requestSwap = button("Request swap", Color.WHITE, INK);
     private final JTextField studentSearch = new JTextField(20);
     private final JComboBox<String> level = new JComboBox<>(new String[]{"All study levels","Undergraduate","Postgraduate"});
     private final JPanel studentRows = panel(new GridLayout(0,1,0,6));
     private final DefaultListModel<SwapRecord> exchangeModel = new DefaultListModel<>();
     private final JList<SwapRecord> historyList = new JList<>(exchangeModel);
     private final JPanel exchangeDetails = panel(new BorderLayout());
+    private final DefaultListModel<String> partnerModel = new DefaultListModel<>();
+    private final JList<String> partnerList = new JList<>(partnerModel);
+    private final JPanel chatLog = panel(new GridLayout(0, 1, 0, 6));
+    private final JTextField chatInput = new JTextField(28);
+    private final JLabel chatPartner = label("", 18, true);
+    private int chatPartnerIndex = -1;
     private int active = 0, selected = -1;
 
     /** Builds the window: header with navigation, the four pages, then
@@ -63,8 +71,9 @@ public class SkillSwapApp extends JFrame {
         add(header(), BorderLayout.NORTH);
         body.add(marketplace(), TABS[0]);
         body.add(studentsPage(), TABS[1]);
-        body.add(historyPage(), TABS[2]);
-        body.add(advisorPage(), TABS[3]);
+        body.add(messagesPage(), TABS[2]);
+        body.add(historyPage(), TABS[3]);
+        body.add(advisorPage(), TABS[4]);
         add(body);
         selectStudent(0);
         refreshTables();
@@ -151,7 +160,7 @@ public class SkillSwapApp extends JFrame {
         brand.add(name);
         bar.add(brand, BorderLayout.WEST);
         JPanel links = panel(new FlowLayout(FlowLayout.CENTER, 4, 0));
-        Color[] accents = {new Color(0xFFE1E4), new Color(0xDCDEFF), new Color(0xFFE3B3), new Color(0xCEF1E4)};
+        Color[] accents = {new Color(0xFFE1E4), new Color(0xDCDEFF), new Color(0xFFE3B3), new Color(0xD7F0E0), new Color(0xCEF1E4)};
         for (int i = 0; i < nav.length; i++) {
             final int index = i;
             nav[i] = button(TABS[i], SURFACE, INK);
@@ -239,8 +248,10 @@ public class SkillSwapApp extends JFrame {
         JPanel actions = panel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         JButton offer = button("Offer a skill", Color.WHITE, PURPLE);
         offer.addActionListener(e -> post());
+        requestSwap.addActionListener(e -> sendSwapRequest());
         record.addActionListener(e -> recordSwap());
         actions.add(offer);
+        actions.add(requestSwap);
         actions.add(record);
         footer.add(actions, BorderLayout.EAST);
         p.add(footer, BorderLayout.SOUTH);
@@ -283,6 +294,9 @@ public class SkillSwapApp extends JFrame {
         }
         refreshCards();
         refreshHistory();
+        refreshChatPartners();
+        chatPartnerIndex = -1;
+        refreshChat();
     }
 
     private String userId() { return manager.users[active].getId(); }
@@ -616,8 +630,182 @@ public class SkillSwapApp extends JFrame {
         return u == null ? id : u.getName();
     }
 
+    /** Sends a swap request for the selected listing to its owner through
+     *  the ChatManager; switches to the Messages page on success. */
+    private void sendSwapRequest() {
+        if (selected < 0) {
+            JOptionPane.showMessageDialog(this, "Select an offer first.", "SkillSwap UM", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        SkillPost post = manager.posts[selected];
+        if (post.getOwnerId().equals(userId())) {
+            JOptionPane.showMessageDialog(this, "That is your own listing.", "SkillSwap UM", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        try {
+            chat.sendSwapRequest(userId(), post.getOwnerId(), post.getPostId());
+            refreshChatPartners();
+            chatPartnerIndex = findPartnerIndex(post.getOwnerId());
+            refreshChat();
+            showPage(2);
+            JOptionPane.showMessageDialog(this, "Swap request sent to " + post.getOwnerName() + ".", "SkillSwap UM", JOptionPane.INFORMATION_MESSAGE);
+        } catch (InvalidSwapException e) { error(e); }
+    }
+
+    /** Index into users[] of the partner id, for selecting them in chat. */
+    private int findPartnerIndex(String id) {
+        for (int i = 0; i < manager.userCount; i++) {
+            if (manager.users[i].getId().equalsIgnoreCase(id)) return i;
+        }
+        return -1;
+    }
+
     /** Swap History page: list of the active student's exchanges on the
      *  left, detailed info cards for the chosen exchange on the right. */
+    /** Messages page: conversation list on the left, chat bubbles and a
+     *  pending swap-request card with Accept/Decline on the right. */
+    private JPanel messagesPage() {
+        JPanel p = page();
+        p.add(heading(TABS[2], "Coordinate swaps with other students.", null), BorderLayout.NORTH);
+
+        JPanel conversation = rounded(new BorderLayout(0, 12), SURFACE, 16);
+        pad(conversation, 14, 14);
+        conversation.add(label("Conversations", 19, true), BorderLayout.NORTH);
+        partnerList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        partnerList.setBackground(PAPER);
+        partnerList.setCellRenderer((items, name, index, chosen, focus) -> {
+            JPanel card = rounded(new GridLayout(1, 1), chosen ? LIGHT[1] : Color.WHITE, 14);
+            pad(card, 10, 12);
+            card.add(label(name, 15, chosen));
+            return card;
+        });
+        partnerList.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                String name = partnerList.getSelectedValue();
+                chatPartnerIndex = findPartnerIndex(name == null ? "" : name.substring(name.lastIndexOf('(') + 1, name.length() - 1));
+                refreshChat();
+            }
+        });
+        conversation.add(scrollPane(partnerList));
+        conversation.setPreferredSize(new Dimension(265, 200));
+
+        JPanel chatPanel = rounded(new BorderLayout(0, 12), SURFACE, 16);
+        pad(chatPanel, 14, 14);
+        JPanel chatHead = panel(new BorderLayout());
+        chatHead.add(chatPartner, BorderLayout.CENTER);
+        chatPanel.add(chatHead, BorderLayout.NORTH);
+        chatPanel.add(scrollPane(chatLog));
+        JPanel reply = panel(new BorderLayout(8, 0));
+        JButton send = button("Send", PURPLE, Color.WHITE);
+        send.addActionListener(e -> sendChat());
+        chatInput.addActionListener(e -> sendChat());
+        reply.add(chatInput, BorderLayout.CENTER);
+        reply.add(send, BorderLayout.EAST);
+        chatPanel.add(reply, BorderLayout.SOUTH);
+
+        JPanel split = panel(new BorderLayout(14, 0));
+        split.add(conversation, BorderLayout.WEST);
+        split.add(chatPanel);
+        p.add(split);
+        return p;
+    }
+
+    /** Rebuilds the conversation list from messages[] involving the active
+     *  student, keeping each partner's most recent direction. */
+    private void refreshChatPartners() {
+        String me = userId();
+        partnerModel.clear();
+        for (int i = 0; i < manager.userCount; i++) {
+            if (chat.conversationLength(me, manager.users[i].getId()) > 0) {
+                User u = manager.users[i];
+                partnerModel.addElement(u.getName() + " (" + u.getId() + ")");
+            }
+        }
+        if (partnerModel.isEmpty()) partnerModel.addElement("No conversations yet");
+    }
+
+    /** Shows the selected partner's chat: bubbles for each message plus a
+     *  pending swap-request card with Accept/Decline buttons when present. */
+    private void refreshChat() {
+        chatLog.removeAll();
+        if (chatPartnerIndex < 0 || chatPartnerIndex >= manager.userCount) {
+            chatPartner.setText("Select a conversation");
+            chatInput.setEnabled(false);
+            chatLog.add(label("Pick a conversation on the left, or send a swap request from the marketplace.", 14, false));
+        } else {
+            User partner = manager.users[chatPartnerIndex];
+            chatPartner.setText("Chat with " + partner.getName() + " (" + partner.getId() + ")");
+            chatInput.setEnabled(true);
+            Message[] thread = new Message[chat.messageCount];
+            int count = chat.getConversation(userId(), partner.getId(), thread);
+            Message pending = chat.findPendingRequest(partner.getId(), userId());
+            for (int i = 0; i < count; i++) {
+                Message m = thread[i];
+                if (m.getKind().equals(Message.REQUEST)) continue; // request rendered separately
+                boolean mine = m.getFromId().equals(userId());
+                JPanel bubble = rounded(new BorderLayout(), mine ? LIGHT[1] : Color.WHITE, 14);
+                pad(bubble, 8, 12);
+                JPanel text = panel(new GridLayout(2, 1, 0, 2));
+                text.add(label((mine ? "You: " : partner.getName() + ": ") + m.getText(), 14, false));
+                text.add(label(m.getTimestamp().length() > 16 ? m.getTimestamp().replace('T', ' ').substring(0, 16) : m.getTimestamp(), 11, false));
+                bubble.add(text, mine ? BorderLayout.EAST : BorderLayout.WEST);
+                chatLog.add(bubble);
+            }
+            if (pending != null) {
+                SkillPost post = chat.findRequestPost(pending);
+                JPanel req = rounded(new BorderLayout(8, 0), LIGHT[2], 16);
+                pad(req, 10, 12);
+                JPanel words = panel(new GridLayout(2, 1, 0, 2));
+                words.add(label("Swap request from " + manager.findUser(pending.getFromId()).getName(), 15, true));
+                words.add(label(pending.getText(), 13, false));
+                req.add(words, BorderLayout.CENTER);
+                if (post != null) {
+                    JPanel actions = panel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+                    JButton accept = button("Accept", PURPLE, Color.WHITE);
+                    accept.addActionListener(e -> answerRequest(pending, post, true));
+                    JButton decline = button("Decline", Color.WHITE, INK);
+                    decline.addActionListener(e -> answerRequest(pending, post, false));
+                    actions.add(accept);
+                    actions.add(decline);
+                    req.add(actions, BorderLayout.SOUTH);
+                } else {
+                    words.add(label("(The original listing was removed or already handled.)", 12, false));
+                }
+                chatLog.add(req);
+            }
+        }
+        chatLog.revalidate();
+        chatLog.repaint();
+        JScrollPane scroller = (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, chatLog);
+        if (scroller != null) scroller.getVerticalScrollBar().setValue(scroller.getVerticalScrollBar().getMaximum());
+    }
+
+    /** Sends the typed chat line to the selected partner and refreshes. */
+    private void sendChat() {
+        if (chatPartnerIndex < 0 || chatPartnerIndex >= manager.userCount) return;
+        try {
+            chat.sendText(userId(), manager.users[chatPartnerIndex].getId(), chatInput.getText());
+            chatInput.setText("");
+            refreshChat();
+        } catch (InvalidSwapException e) { error(e); }
+    }
+
+    /** Accepts or declines the given pending swap request through the
+     *  ChatManager; accepting records the real swap (quota may still throw). */
+    private void answerRequest(Message pending, SkillPost post, boolean accepted) {
+        try {
+            if (accepted) {
+                chat.acceptRequest(pending, post);
+                JOptionPane.showMessageDialog(this, "Swap recorded — " + post.getTeachSkill() + " with " + post.getOwnerName() + ".", "SkillSwap UM", JOptionPane.INFORMATION_MESSAGE);
+            } else {
+                chat.declineRequest(pending);
+                JOptionPane.showMessageDialog(this, "Request declined.", "SkillSwap UM", JOptionPane.INFORMATION_MESSAGE);
+            }
+            refreshTables();
+            refreshChat();
+        } catch (InvalidSwapException | QuotaExceededException e) { error(e); }
+    }
+
     private JPanel historyPage() {
         JPanel p = page();
         JButton back = button("←  Back to marketplace", PURPLE, Color.WHITE);
@@ -704,6 +892,7 @@ public class SkillSwapApp extends JFrame {
     private void refreshTables() {
         refreshStudents();
         refreshHistory();
+        refreshChatPartners();
     }
 
     /** Calls SkillManager.doSwap for the selected offer; quota/validation

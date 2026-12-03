@@ -120,6 +120,14 @@ public class SkillManager {
         saveData();
     }
 
+    /** Linear search for the array index of the given listing (-1 if absent). */
+    public int indexOfPost(SkillPost post) {
+        for (int i = 0; i < postCount; i++) {
+            if (posts[i] == post) return i;
+        }
+        return -1;
+    }
+
     /** Builds an AI prompt for the wanted topic and routes it through
      *  AIHelper.ask(); on AIServiceException (missing key / no internet)
      *  falls back to the local AiStudyAdvisor so the app keeps working. */

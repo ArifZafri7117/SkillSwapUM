@@ -98,6 +98,30 @@ SW1|S002|S001|Calculus <-> Java OOP
 
 - `skillTopic`: format `taught skill <-> requested skill`
 
+### messages.txt — `msgId|fromId|toId|timestamp|kind|text`
+
+```
+M1|S001|P001|2026-12-03T10:15:30|REQUEST|Swap request for listing L2: Python <-> Writing
+M2|P001|S001|2026-12-03T10:16:02|TEXT|[ACCEPTED] Swap request for listing L2: Python <-> Writing
+M3|S001|P001|2026-12-03T10:20:11|TEXT|See you at the library tomorrow!
+```
+
+- `kind`: `TEXT` for a normal chat line, `REQUEST` for a swap request
+- Requests are marked `[ACCEPTED]`/`[DECLINED]` at the front of `text` once
+  answered; message text never contains `|` (sanitised by `ChatManager`)
+
+## Peer Chat & Swap Requests
+
+Students message each other 1-to-1 from the **Messages** page to coordinate
+before recording a swap. From the marketplace, **Request swap** sends a swap
+request to the listing's owner through the chat; the owner then chooses
+**Accept** (which records the real swap through `SkillManager.doSwap`, so
+quotas and all validation still apply) or **Decline**. All chat logic lives
+in the `ChatManager` backend — messages are stored in a plain `Message[]`
+array with an `int` counter, persisted to `messages.txt`, and reloaded on
+restart. Accepting or declining requires consent, so a swap is only recorded
+when both students agree.
+
 ### ai_log.txt
 
 Timestamped log of every AI prompt and reply shown to the user
