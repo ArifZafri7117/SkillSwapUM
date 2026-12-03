@@ -144,6 +144,14 @@ public class AIHelper {
                     out.append('\r');
                 } else if (c == 't') {
                     out.append('\t');
+                } else if (c == 'u') {
+                    int value = 0;
+                    for (int digit = 0; digit < 4; digit++) {
+                        int hex = ++i < json.length() ? Character.digit(json.charAt(i), 16) : -1;
+                        if (hex < 0) throw new AIServiceException("Invalid Unicode escape in AI reply.");
+                        value = value * 16 + hex;
+                    }
+                    out.append((char) value);
                 } else {
                     out.append(c);
                 }
