@@ -1,8 +1,7 @@
 /*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ * A skill listing posted by a student: what they can teach and what they
+ * want to learn in return. toFileLine() produces the posts.txt record format.
  */
-
 public class SkillPost {
     private String postId;
     private String ownerId;

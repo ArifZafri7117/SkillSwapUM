@@ -1,8 +1,8 @@
 /*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ * Abstract parent class for every student in SkillSwap UM.
+ * Demonstrates inheritance: subclasses must override getRole(), getMaxSwaps()
+ * and getPoints() to provide role-specific behaviour (polymorphism).
  */
-
 public abstract class User {
     protected String id;
     protected String name;

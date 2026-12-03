@@ -8,6 +8,14 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.event.*;
 
 
+/**
+ * SkillSwapApp — the Java Swing GUI (frontend) of SkillSwap UM.
+ *
+ * All processing is delegated to the SkillManager backend: this class only
+ * builds the four pages (Marketplace, Students & Points, Swap History,
+ * Study Advisor), collects user input, and displays results or errors.
+ * Custom-painted components give the app its card/rounded-button look.
+ */
 public class SkillSwapApp extends JFrame {
     private static final Color PAPER = new Color(0xFCFAFC), INK = new Color(0x252042),
             NAVY = new Color(0x101B61), MUTED = new Color(0x605D76), PURPLE = new Color(0x534BC4),
@@ -47,6 +55,8 @@ public class SkillSwapApp extends JFrame {
     private final JPanel exchangeDetails = panel(new BorderLayout());
     private int active = 0, selected = -1;
 
+    /** Builds the window: header with navigation, the four pages, then
+     *  selects the first student and refreshes all views. */
     public SkillSwapApp() {
         super("SkillSwap UM — Peer Knowledge Sharing");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
@@ -127,6 +137,8 @@ public class SkillSwapApp extends JFrame {
         return b;
     }
 
+    /** Top bar: brand, the four nav buttons (showPage), and the student
+     *  profile dropdown used to switch the active student or register. */
     private JPanel header() {
         JPanel bar = panel(new BorderLayout(10, 0));
         bar.setOpaque(true);
@@ -165,6 +177,7 @@ public class SkillSwapApp extends JFrame {
         return bar;
     }
 
+    /** CardLayout switch to the chosen page; highlights its nav button. */
     private void showPage(int index) {
         pages.show(body, TABS[index]);
         for (int i = 0; i < nav.length; i++)
@@ -178,6 +191,8 @@ public class SkillSwapApp extends JFrame {
         return p;
     }
 
+    /** Marketplace page: search field, offer-card grid, and a footer with
+     *  the selected swap summary plus "Offer a skill"/"Record swap" actions. */
     private JPanel marketplace() {
         JPanel p = page(), heading = panel(new BorderLayout(14, 0));
         JPanel titles = panel(new GridLayout(0, 1));
@@ -245,6 +260,8 @@ public class SkillSwapApp extends JFrame {
         return p;
     }
 
+    /** Switches the active student and pre-selects a listing that teaches
+     *  something this student wants (a reciprocal match when possible). */
     private void selectStudent(int index) {
         active = index;
         profile.setText(manager.users[active].getName() + "  ▾");
@@ -270,6 +287,8 @@ public class SkillSwapApp extends JFrame {
 
     private String userId() { return manager.users[active].getId(); }
 
+    /** Rebuilds the offer-card grid from posts[] filtered by the search box,
+     *  sorting reciprocal matches first and the student's own offers last. */
     private void refreshCards() {
         grid.removeAll();
         String query = search.getText().trim().toLowerCase(Locale.ROOT);
@@ -304,6 +323,8 @@ public class SkillSwapApp extends JFrame {
         grid.revalidate();
     }
 
+    /** Updates the footer summary (partner, "You learn"/"You teach") and
+     *  enables "Record swap" only for another student's selected offer. */
     private void updateSummary() {
         SkillPost p = selected < 0 ? null : manager.posts[selected];
         partnerBadge.setBackground(p == null ? SURFACE : LIGHT[cardColour(p.getTeachSkill())]);
@@ -327,6 +348,8 @@ public class SkillSwapApp extends JFrame {
         return 4;
     }
 
+    /** Sort rank for cards: 0 = reciprocal match with active student,
+     *  1 = other students' offers, 2 = active student's own listings. */
     private int offerRank(SkillPost p) {
         if (p.getOwnerId().equals(userId())) return 2;
         for (int i = 0; i < manager.postCount; i++) {
@@ -342,6 +365,8 @@ public class SkillSwapApp extends JFrame {
         return kind < 4 ? kind : Math.floorMod(skill.hashCode(), LIGHT.length);
     }
 
+    /** Clickable offer card with custom-painted gradient/wave art showing
+     *  the taught skill, owner, and wanted skill; selection updates summary. */
     private class OfferCard extends JButton {
         private final int index, kind, colour, rank;
         OfferCard(int index) {
@@ -513,6 +538,8 @@ public class SkillSwapApp extends JFrame {
         return align;
     }
 
+    /** Students & Points page: search/level filters above the student
+     *  directory rows (name, role, swap-usage bar, points). */
     private JPanel studentsPage() {
         JPanel p = page();
         JButton add = button("＋  Register student", PURPLE, Color.WHITE);
@@ -549,6 +576,8 @@ public class SkillSwapApp extends JFrame {
         return p;
     }
 
+    /** Rebuilds the student directory rows from users[] applying the
+     *  search text and Undergraduate/Postgraduate level filter. */
     private void refreshStudents() {
         String query = studentSearch.getText().trim().toLowerCase(Locale.ROOT);
         studentRows.removeAll();
@@ -587,6 +616,8 @@ public class SkillSwapApp extends JFrame {
         return u == null ? id : u.getName();
     }
 
+    /** Swap History page: list of the active student's exchanges on the
+     *  left, detailed info cards for the chosen exchange on the right. */
     private JPanel historyPage() {
         JPanel p = page();
         JButton back = button("←  Back to marketplace", PURPLE, Color.WHITE);
@@ -614,6 +645,8 @@ public class SkillSwapApp extends JFrame {
         return p;
     }
 
+    /** Refills the history list with swaps involving the active student,
+     *  newest first, keeping the previous selection when possible. */
     private void refreshHistory() {
         SwapRecord previous = historyList.getSelectedValue();
         exchangeModel.clear();
@@ -639,6 +672,8 @@ public class SkillSwapApp extends JFrame {
         return card;
     }
 
+    /** Renders the selected SwapRecord as detail cards (requester, provider,
+     *  and the learned/taught skills parsed from the "a <-> b" topic). */
     private void showExchange() {
         exchangeDetails.removeAll();
         SwapRecord s = historyList.getSelectedValue();
@@ -665,11 +700,14 @@ public class SkillSwapApp extends JFrame {
         exchangeDetails.repaint();
     }
 
+    /** Refreshes every data-driven view after a backend change. */
     private void refreshTables() {
         refreshStudents();
         refreshHistory();
     }
 
+    /** Calls SkillManager.doSwap for the selected offer; quota/validation
+     *  errors (custom exceptions) are shown as dialog messages, not crashes. */
     private void recordSwap() {
         try {
             manager.doSwap(selected, userId());
@@ -687,6 +725,8 @@ public class SkillSwapApp extends JFrame {
         JOptionPane.showMessageDialog(this, e.getMessage(), "SkillSwap UM", JOptionPane.ERROR_MESSAGE);
     }
 
+    /** "Offer a skill" dialog; re-prompts on InvalidSwapException until
+     *  the backend accepts the listing or the user cancels. */
     private void post() {
         JTextField offered = new JTextField(24), wanted = new JTextField(24);
         while (submit("Offer a skill", "I can teach", offered, "I want to learn", wanted)) {
@@ -700,6 +740,8 @@ public class SkillSwapApp extends JFrame {
         }
     }
 
+    /** Registration dialog (role + matric ID + name); re-prompts on
+     *  InvalidSwapException until accepted or the user cancels. */
     private void register() {
         JTextField id = new JTextField(24), name = new JTextField(24);
         JComboBox<String> role = new JComboBox<>(new String[]{"UG","PG"});
@@ -713,6 +755,9 @@ public class SkillSwapApp extends JFrame {
         }
     }
 
+    /** Study Advisor page: asks SkillManager.askAi on a SwingWorker (keeps
+     *  the UI responsive during the network call) and renders the AI reply
+     *  as HTML; the [Fallback Mode] notice is styled as a warning banner. */
     private JPanel advisorPage() {
         JPanel p = page(), top = panel(new BorderLayout(12, 12));
         top.add(heading(TABS[3], "Get guidance and a practice plan for your study topic.", null), BorderLayout.NORTH);
@@ -767,11 +812,15 @@ public class SkillSwapApp extends JFrame {
         return p;
     }
 
+    /** Escapes a plain-text fragment for safe inclusion in the HTML reply. */
     private static String advisorText(String value) {
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("\n", "<br>");
     }
 
+    /** Converts an advisor reply (AI or fallback) into styled HTML: yellow
+     *  banner for [Fallback Mode], green banner for "AI Match for ...",
+     *  or a structured study plan for the given student. */
     private static String advisorMarkup(String message, String student) {
         String text = message == null ? "" : message.replace("\r\n", "\n");
         StringBuilder html = new StringBuilder("<html><body>");
@@ -797,6 +846,8 @@ public class SkillSwapApp extends JFrame {
         return html.append("</body></html>").toString();
     }
 
+    /** Formats an AI study-plan reply into headings, numbered steps and
+     *  detail boxes using regex over the plain-text lines. */
     private static void appendStudyPlan(StringBuilder html, String text, String student) {
         html.append("<p style='color:#55586B'>Prepared for ").append(advisorText(student)).append("</p>");
         java.util.regex.Pattern section = java.util.regex.Pattern.compile(
@@ -855,6 +906,7 @@ public class SkillSwapApp extends JFrame {
         flushStepDetails(html, details);
     }
 
+    /** Emits accumulated step detail lines as a tinted box, then clears them. */
     private static void flushStepDetails(StringBuilder html, StringBuilder details) {
         if (details.length() == 0) return;
         html.append("<div style='background-color:#F6F9F9;border:1px solid #D5E0DE;")
@@ -868,11 +920,13 @@ public class SkillSwapApp extends JFrame {
                 .append(title).append("</b></p>");
     }
 
+    /** Inline markdown-lite: escapes HTML then turns **bold** / *italic*. */
     private static String advisorInline(String line) {
         return advisorText(line).replaceAll("\\*\\*(.+?)\\*\\*", "<b>$1</b>")
                 .replaceAll("\\*([^*]+?)\\*", "<i>$1</i>");
     }
 
+    /** Entry point: creates the GUI on the Event Dispatch Thread. */
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> new SkillSwapApp().setVisible(true));
     }

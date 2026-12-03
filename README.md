@@ -10,6 +10,18 @@ plans.
 
 - Java 8 or newer (developed and tested with a standard JDK; compiles with `javac`).
 
+## Frontend ↔ Backend Connection
+
+The frontend is pure Java Swing (`SkillSwapApp`); the backend is pure Java
+(`SkillManager`). Every button, dialog, and search field in the GUI calls a
+method on its single `SkillManager` instance — `registerUser`, `addPost`,
+`doSwap`, `askAi` — and all business rules, data storage, file I/O, custom
+exceptions, and the AI call live in the backend, not the UI. The GUI only
+collects input, renders the returned data in cards/tables/lists, and displays
+exceptions as error dialogs, so **all processing goes through the Java
+backend**. There is no other communication channel: both sides run in the same
+JVM, with the backend persisting state to the `.txt` files below.
+
 ## How to Compile and Run
 
 ```bash

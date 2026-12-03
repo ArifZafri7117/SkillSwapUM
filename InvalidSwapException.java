@@ -1,8 +1,7 @@
 /*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ * Custom checked exception for invalid user input and business-rule
+ * violations (empty fields, duplicate IDs, self-swap, unknown user, etc.).
  */
-
 public class InvalidSwapException extends Exception {
     public InvalidSwapException(String message) {
         super(message);

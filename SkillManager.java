@@ -1,8 +1,11 @@
 /*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ * SkillManager — all business logic and data storage for SkillSwap UM.
+ *
+ * Stores every object in PLAIN Java arrays (User[], SkillPost[], SwapRecord[])
+ * with separate int counters; no Java Collections Framework is used. Handles
+ * registration, posting, swap quota enforcement, and persists all data to
+ * users.txt / posts.txt / swaps.txt, reloading them on startup.
  */
-
 import java.io.*;
 
 public class SkillManager {
@@ -18,6 +21,7 @@ public class SkillManager {
     private AiStudyAdvisor advisor = new AiStudyAdvisor();
     private AIHelper aiHelper = new AIHelper();
 
+    /** Loads saved data; seeds demo users/posts only on first run. */
     public SkillManager() {
         loadData();
         if (userCount == 0) {
@@ -32,6 +36,7 @@ public class SkillManager {
         }
     }
 
+    /** Linear search through users[] for the given matric ID (null if none). */
     public User findUser(String id) {
         if (id == null) {
             return null;
@@ -44,6 +49,8 @@ public class SkillManager {
         return null;
     }
 
+    /** Adds a new Undergraduate/Postgraduate to users[] after validating the
+     *  ID and name; throws InvalidSwapException on empty or duplicate input. */
     public void registerUser(String role, String id, String name) throws InvalidSwapException {
         if (id == null || id.trim().isEmpty() || name == null || name.trim().isEmpty()) {
             throw new InvalidSwapException("ID and Name cannot be empty.");
@@ -57,6 +64,8 @@ public class SkillManager {
         saveData();
     }
 
+    /** Adds a skill listing for the given user; rejects empty skills and
+     *  duplicates of the same teach skill by the same owner. */
     public void addPost(String ownerId, String teach, String learn) throws InvalidSwapException {
         User u = findUser(ownerId);
         if (u == null) {
@@ -76,6 +85,9 @@ public class SkillManager {
         saveData();
     }
 
+    /** Records a swap for the selected listing after validating it: the
+     *  listing must exist, cannot be the requester's own, and both parties
+     *  must be under their role-specific swap quota (QuotaExceededException). */
     public void doSwap(int postIndex, String requesterId) throws InvalidSwapException, QuotaExceededException {
         if (postIndex < 0 || postIndex >= postCount) {
             throw new InvalidSwapException("Please select a skill listing from the table first.");
@@ -108,6 +120,9 @@ public class SkillManager {
         saveData();
     }
 
+    /** Builds an AI prompt for the wanted topic and routes it through
+     *  AIHelper.ask(); on AIServiceException (missing key / no internet)
+     *  falls back to the local AiStudyAdvisor so the app keeps working. */
     public String askAi(String userId, String wantedTopic) throws InvalidSwapException {
         User u = findUser(userId);
         if (u == null) {
@@ -132,6 +147,7 @@ public class SkillManager {
         }
     }
 
+    /** Writes all three arrays to their pipe-delimited .txt files. */
     public void saveData() {
         try (PrintWriter out = new PrintWriter(new FileWriter("users.txt"))) {
             for (int i = 0; i < userCount; i++) {
@@ -158,6 +174,8 @@ public class SkillManager {
         }
     }
 
+    /** Reloads users/posts/swaps from the .txt files saved by saveData();
+     *  called at startup so the app resumes where it left off. */
     public void loadData() {
         File uf = new File("users.txt");
         if (uf.exists()) {

@@ -1,8 +1,14 @@
 /*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ * AIHelper — the single route for every AI request in SkillSwap UM.
+ *
+ * ask(String prompt) sends the prompt to the Google Gemini API using
+ * java.net.HttpURLConnection, reads the reply as text, and parses the JSON
+ * response using only String methods (indexOf/substring/charAt) — no external
+ * JSON libraries. The API key is loaded from config.txt (never hard-coded),
+ * every reply shown to the user is appended to ai_log.txt, and any failure
+ * (missing key, no internet, HTTP error, malformed JSON) is thrown as
+ * AIServiceException so callers can fall back gracefully.
  */
-
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -15,6 +21,8 @@ public class AIHelper {
     private static final String ENDPOINT_BASE =
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=";
 
+    /** Reads the Gemini API key from config.txt; throws if the file is
+     *  missing or contains no valid key (keeps the real key out of source). */
     private String loadApiKey() throws AIServiceException {
         File cfg = new File(CONFIG_FILE);
         if (!cfg.exists() || !cfg.isFile()) {
@@ -45,6 +53,8 @@ public class AIHelper {
         throw new AIServiceException("No valid API key found in " + CONFIG_FILE + ".");
     }
 
+    /** Sends the prompt to the AI service and returns its text reply.
+     *  Throws AIServiceException when the key/network/service fails. */
     public String ask(String prompt) throws AIServiceException {
         if (prompt == null || prompt.trim().isEmpty()) {
             throw new AIServiceException("AI prompt cannot be empty.");
@@ -97,6 +107,7 @@ public class AIHelper {
         }
     }
 
+    /** Reads an entire stream (response or error body) into one trimmed string. */
     private String readAll(InputStream input) throws IOException {
         if (input == null) {
             return "";
@@ -112,6 +123,9 @@ public class AIHelper {
         return sb.toString().trim();
     }
 
+    /** Extracts the reply text from the Gemini JSON response using only
+     *  String methods (indexOf/substring) and a char loop that handles the
+     *  standard JSON escape sequences including \\uXXXX. */
     private String extractTextFromJson(String json) throws AIServiceException {
         if (json == null || json.isEmpty()) {
             throw new AIServiceException("Empty JSON response from AI service.");
@@ -172,6 +186,7 @@ public class AIHelper {
         throw new AIServiceException("Unterminated string while parsing AI JSON response.");
     }
 
+    /** Escapes the special JSON characters in the outgoing prompt text. */
     private String escapeJson(String text) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < text.length(); i++) {
@@ -193,6 +208,8 @@ public class AIHelper {
         return sb.toString();
     }
 
+    /** Appends one timestamped PROMPT/REPLY entry to ai_log.txt so every AI
+     *  reply shown to a user is recorded (FOP logging requirement). */
     public void logReply(String prompt, String reply) {
         String cleanPrompt = prompt.replace("\r", " ").replace("\n", " ");
         String cleanReply = reply.replace("\r", " ").replace("\n", " | ");

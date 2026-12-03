@@ -1,8 +1,7 @@
 /*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ * Postgraduate student subclass. Overrides the abstract User methods with
+ * role-specific values: max 6 swaps and 20 points per completed swap.
  */
-
 public class Postgraduate extends User {
     public Postgraduate(String id, String name, int swapsDone) {
         super(id, name, swapsDone);

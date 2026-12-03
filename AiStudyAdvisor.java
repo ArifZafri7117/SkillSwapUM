@@ -1,9 +1,11 @@
 /*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ * Local rule-based advisor used as the offline FALLBACK when the AI service
+ * is unavailable (AIServiceException caught in SkillManager.askAi). Scores
+ * postings with a simple keyword match: no network access is needed here.
  */
-
 public class AiStudyAdvisor {
+    /** Scores every posting against the wanted topic and returns the best
+     *  match with a suggested study plan, or a "no peer" tip. */
     public String recommend(User student, String wantedTopic, SkillPost[] posts, int postCount, User[] users, int userCount)
             throws InvalidSwapException {
         if (wantedTopic == null || wantedTopic.trim().isEmpty()) {
