@@ -1030,7 +1030,7 @@ public class SkillSwapApp extends JFrame {
      *  as HTML; the [Fallback Mode] notice is styled as a warning banner. */
     private JPanel advisorPage() {
         JPanel p = page(), top = panel(new BorderLayout(12, 12));
-        top.add(heading(TABS[3], "Get guidance and a practice plan for your study topic.", null), BorderLayout.NORTH);
+        top.add(heading(TABS[4], "Get guidance and a practice plan for your study topic.", null), BorderLayout.NORTH);
         JTextField topic = new JTextField(24);
         JPanel input = rounded(new BorderLayout(10,0), Color.WHITE, 12);
         pad(input,12,14);
