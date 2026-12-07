@@ -6,6 +6,17 @@ teach and skills they want to learn, then perform swaps tracked with quotas and
 points. An AI Study Advisor (Google Gemini) suggests peer matches and study
 plans.
 
+## Quick Start
+
+```bash
+javac *.java
+java SkillSwapApp
+```
+
+That's it — the app creates its own demo data on first launch. For the AI
+advisor to give real (non-fallback) answers, add your Gemini key to
+`config.txt` — see [AI Feature Setup](#ai-feature-setup-for-evaluators) below.
+
 ## Requirements
 
 - Java 8 or newer (developed and tested with a standard JDK; compiles with `javac`).

@@ -25,3 +25,8 @@ replay_pid*
 
 config.txt
 ai_log.txt
+users.txt
+posts.txt
+swaps.txt
+messages.txt
+ai_log.txt
