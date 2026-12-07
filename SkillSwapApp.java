@@ -778,7 +778,7 @@ public class SkillSwapApp extends JFrame {
             chatInput.setEnabled(true);
             Message[] thread = new Message[chat.messageCount];
             int count = chat.getConversation(userId(), partner.getId(), thread);
-            Message pending = chat.findPendingRequest(partner.getId(), userId());
+            Message pending = chat.findPendingRequest(userId(), partner.getId());
             for (int i = 0; i < count; i++) {
                 Message m = thread[i];
                 if (m.getKind().equals(Message.REQUEST)) continue; // request rendered separately
@@ -850,7 +850,7 @@ public class SkillSwapApp extends JFrame {
         JPanel p = page();
         JButton back = button("←  Back to marketplace", PURPLE, Color.WHITE);
         back.addActionListener(e -> showPage(0));
-        p.add(heading(TABS[2],"Your recorded skill exchanges.", back), BorderLayout.NORTH);
+        p.add(heading(TABS[3],"Your recorded skill exchanges.", back), BorderLayout.NORTH);
         JPanel list = rounded(new BorderLayout(0,12),SURFACE,16);
         pad(list,14,14);
         list.add(label("Your exchanges",19,true),BorderLayout.NORTH);
