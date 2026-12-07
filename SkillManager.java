@@ -36,6 +36,22 @@ public class SkillManager {
         }
     }
 
+    /** Fills out[] with user indices sorted by points (highest first) and
+     *  returns how many were written — a selection sort over a plain int[]
+     *  index array, used by the GUI leaderboard. */
+    public int leaderboard(int[] out) {
+        for (int i = 0; i < userCount; i++) out[i] = i;
+        int size = userCount;
+        for (int i = 0; i < size - 1; i++) {
+            int best = i;
+            for (int j = i + 1; j < size; j++) {
+                if (users[out[j]].getPoints() > users[out[best]].getPoints()) best = j;
+            }
+            int tmp = out[i]; out[i] = out[best]; out[best] = tmp;
+        }
+        return size;
+    }
+
     /** Linear search through users[] for the given matric ID (null if none). */
     public User findUser(String id) {
         if (id == null) {
@@ -80,7 +96,7 @@ public class SkillManager {
                 throw new InvalidSwapException("You already posted this skill!");
             }
         }
-        String postId = "L" + (postCount + 1);
+        String postId = "L" + (highestPostNumber() + 1);
         posts[postCount++] = new SkillPost(postId, u.getId(), u.getName(), teach.trim(), learn.trim());
         saveData();
     }
@@ -126,6 +142,39 @@ public class SkillManager {
             if (posts[i] == post) return i;
         }
         return -1;
+    }
+
+    /** Highest numeric part of existing "L..." post IDs, so new IDs never
+     *  collide after deletions (e.g. L3 removed, L4 exists -> next is L5). */
+    private int highestPostNumber() {
+        int max = 0;
+        for (int i = 0; i < postCount; i++) {
+            try {
+                int n = Integer.parseInt(posts[i].getPostId().substring(1));
+                if (n > max) max = n;
+            } catch (NumberFormatException ignored) {
+                // Skip IDs that do not follow the L<number> pattern.
+            }
+        }
+        return max;
+    }
+
+    /** Deletes the listing at the given index after verifying the caller
+     *  owns it; shifts the remaining array entries left to close the gap
+     *  and decrements postCount (plain-array delete with a loop). */
+    public void removePost(int index, String requesterId) throws InvalidSwapException {
+        if (index < 0 || index >= postCount) {
+            throw new InvalidSwapException("Select a listing to remove first.");
+        }
+        if (!posts[index].getOwnerId().equalsIgnoreCase(requesterId)) {
+            throw new InvalidSwapException("You can only remove your own listing.");
+        }
+        for (int i = index; i < postCount - 1; i++) {
+            posts[i] = posts[i + 1];
+        }
+        posts[postCount - 1] = null;
+        postCount--;
+        saveData();
     }
 
     /** Builds an AI prompt for the wanted topic and routes it through

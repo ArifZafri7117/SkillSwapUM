@@ -47,8 +47,8 @@ public class SkillSwapApp extends JFrame {
     };
     private final JLabel partner = label("", 20, true), learn = label("", 15, true), teach = label("", 15, true);
     private final JPanel partnerBadge = rounded(new BorderLayout(), SURFACE, 16);
-    private final JButton record = button("Record swap", PURPLE, Color.WHITE);
-    private final JButton requestSwap = button("Request swap", Color.WHITE, INK);
+    private final JButton requestSwap = button("Request swap", PURPLE, Color.WHITE);
+    private final JButton removePost = button("Remove my listing", Color.WHITE, INK);
     private final JTextField studentSearch = new JTextField(20);
     private final JComboBox<String> level = new JComboBox<>(new String[]{"All study levels","Undergraduate","Postgraduate"});
     private final JPanel studentRows = panel(new GridLayout(0,1,0,6));
@@ -201,7 +201,7 @@ public class SkillSwapApp extends JFrame {
     }
 
     /** Marketplace page: search field, offer-card grid, and a footer with
-     *  the selected swap summary plus "Offer a skill"/"Record swap" actions. */
+     *  the selected swap summary plus "Offer a skill"/"Request swap" actions. */
     private JPanel marketplace() {
         JPanel p = page(), heading = panel(new BorderLayout(14, 0));
         JPanel titles = panel(new GridLayout(0, 1));
@@ -249,10 +249,10 @@ public class SkillSwapApp extends JFrame {
         JButton offer = button("Offer a skill", Color.WHITE, PURPLE);
         offer.addActionListener(e -> post());
         requestSwap.addActionListener(e -> sendSwapRequest());
-        record.addActionListener(e -> recordSwap());
+        removePost.addActionListener(e -> removeOwnPost());
         actions.add(offer);
         actions.add(requestSwap);
-        actions.add(record);
+        actions.add(removePost);
         footer.add(actions, BorderLayout.EAST);
         p.add(footer, BorderLayout.SOUTH);
         search.getDocument().addDocumentListener(new DocumentListener() {
@@ -338,7 +338,9 @@ public class SkillSwapApp extends JFrame {
     }
 
     /** Updates the footer summary (partner, "You learn"/"You teach") and
-     *  enables "Record swap" only for another student's selected offer. */
+     *  enables the footer actions only for a selected listing: swaps are
+     *  requested through chat, and listings can only be removed by their
+     *  owner. */
     private void updateSummary() {
         SkillPost p = selected < 0 ? null : manager.posts[selected];
         partnerBadge.setBackground(p == null ? SURFACE : LIGHT[cardColour(p.getTeachSkill())]);
@@ -348,8 +350,14 @@ public class SkillSwapApp extends JFrame {
         teach.setIcon(p == null ? null : new SubjectIcon(subject(p.getLearnSkill()), 21));
         learn.setText(p == null ? "—" : p.getTeachSkill());
         teach.setText(p == null ? "—" : p.getLearnSkill());
-        record.setEnabled(p != null && !p.getOwnerId().equals(userId()));
-        record.setToolTipText(record.isEnabled() ? "Record this exchange" : "Select another student's offer");
+        requestSwap.setEnabled(p != null && !p.getOwnerId().equals(userId()));
+        requestSwap.setToolTipText(requestSwap.isEnabled()
+                ? "Send " + (p == null ? "" : p.getOwnerName()) + " a swap request in chat"
+                : "Select another student's offer");
+        removePost.setEnabled(p != null && p.getOwnerId().equals(userId()));
+        removePost.setToolTipText(removePost.isEnabled()
+                ? "Delete this listing from the marketplace"
+                : "You can only remove your own listing");
         grid.repaint();
     }
 
@@ -560,6 +568,7 @@ public class SkillSwapApp extends JFrame {
         add.addActionListener(e -> register());
         JPanel top = panel(new BorderLayout(0, 15));
         top.add(heading(TABS[1], "View student profiles, swap usage and points.", add), BorderLayout.NORTH);
+        top.add(leaderboardPanel(), BorderLayout.SOUTH);
         JPanel filters = rounded(new BorderLayout(12,0), SURFACE, 16);
         pad(filters, 10, 14);
         JLabel searchLabel = label("Search by name or ID", 14, true);
@@ -588,6 +597,37 @@ public class SkillSwapApp extends JFrame {
             public void changedUpdate(DocumentEvent e) { refreshStudents(); }
         });
         return p;
+    }
+
+    /** Builds the points leaderboard strip: the top 3 students by points,
+     *  each shown as a rounded chip with rank, name and points. */
+    private JPanel leaderboardPanel() {
+        JPanel strip = rounded(new GridLayout(1, 3, 12, 0), SURFACE, 16);
+        pad(strip, 10, 14);
+        String[] medals = {"🥇", "🥈", "🥉"};
+        int[] order = new int[manager.users.length];
+        int size = manager.leaderboard(order);
+        for (int i = 0; i < 3; i++) {
+            JPanel chip = rounded(new BorderLayout(8, 0), Color.WHITE, 14);
+            pad(chip, 8, 12);
+            if (i < size) {
+                User u = manager.users[order[i]];
+                JLabel rank = label(medals[i], 18, false);
+                rank.setToolTipText("Rank " + (i + 1) + " by points");
+                chip.add(rank, BorderLayout.WEST);
+                JPanel words = panel(new GridLayout(2, 1, 0, 2));
+                words.add(label(u.getName(), 15, true));
+                words.add(label(u.getPoints() + " points · " + u.getRole(), 12, false));
+                chip.add(words, BorderLayout.CENTER);
+                String desc = "Rank " + (i + 1) + ": " + u.getName() + " with " + u.getPoints() + " points";
+                chip.getAccessibleContext().setAccessibleName(desc);
+                chip.setToolTipText(desc);
+            } else {
+                chip.add(label(medals[i] + "  —", 15, false), BorderLayout.WEST);
+            }
+            strip.add(chip);
+        }
+        return strip;
     }
 
     /** Rebuilds the student directory rows from users[] applying the
@@ -891,18 +931,59 @@ public class SkillSwapApp extends JFrame {
     /** Refreshes every data-driven view after a backend change. */
     private void refreshTables() {
         refreshStudents();
+        rebindLeaderboard();
         refreshHistory();
         refreshChatPartners();
     }
 
-    /** Calls SkillManager.doSwap for the selected offer; quota/validation
-     *  errors (custom exceptions) are shown as dialog messages, not crashes. */
-    private void recordSwap() {
+    /** Locates the leaderboard strip inside the Students page and swaps it
+     *  for a freshly built one, so ranks update after points change. */
+    private void rebindLeaderboard() {
+        for (java.awt.Component c : body.getComponents()) {
+            if (c instanceof JPanel page && page.getLayout() instanceof BorderLayout) {
+                java.awt.Component north = ((BorderLayout) page.getLayout()).getLayoutComponent(BorderLayout.NORTH);
+                if (north instanceof JPanel top && top.getLayout() instanceof BorderLayout) {
+                    java.awt.Component south = ((BorderLayout) top.getLayout()).getLayoutComponent(BorderLayout.SOUTH);
+                    if (south != null) {
+                        int idx = top.getComponentZOrder(south);
+                        top.remove(south);
+                        top.add(leaderboardPanel(), BorderLayout.SOUTH, idx);
+                        top.revalidate();
+                        top.repaint();
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /** Removes the selected listing when the active student owns it; the
+     *  backend validates ownership and shifts the plain array to close the
+     *  gap. Any pending swap requests for it become unanswerable. */
+    private void removeOwnPost() {
+        if (selected < 0) {
+            JOptionPane.showMessageDialog(this, "Select one of your listings first.",
+                    "SkillSwap UM", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        SkillPost p = manager.posts[selected];
+        if (!p.getOwnerId().equals(userId())) {
+            JOptionPane.showMessageDialog(this, "You can only remove your own listing.",
+                    "SkillSwap UM", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        int choice = JOptionPane.showConfirmDialog(this,
+                "Remove your listing '" + p.getTeachSkill() + "'?", "Remove listing",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (choice != JOptionPane.OK_OPTION) return;
         try {
-            manager.doSwap(selected, userId());
-            refreshTables();
-            JOptionPane.showMessageDialog(this, "Swap recorded.");
-        } catch (InvalidSwapException | QuotaExceededException e) { error(e); }
+            manager.removePost(selected, userId());
+            selected = -1;
+            refreshCards();
+            refreshChat();
+            JOptionPane.showMessageDialog(this, "Listing removed.", "SkillSwap UM",
+                    JOptionPane.INFORMATION_MESSAGE);
+        } catch (InvalidSwapException e) { error(e); }
     }
 
     private boolean submit(String title, Object... fields) {

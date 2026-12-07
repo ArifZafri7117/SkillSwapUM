@@ -131,11 +131,17 @@ Timestamped log of every AI prompt and reply shown to the user
 
 - Every user role has its own menus/features; each role works through the same
   GUI with role-specific quotas and points.
+- **Consensual swaps only:** the marketplace has no direct "record" button —
+  every swap starts as a chat request and is recorded only when the listing's
+  owner presses **Accept** (quotas and validation still apply).
 - **Swap quota (polymorphism via abstract `User`):** Undergraduate max 3 swaps,
   Postgraduate max 6 swaps. Exceeding the quota throws `QuotaExceededException`.
-- **Points:** UG earns 10 points per swap, PG earns 20.
-- Users cannot swap with their own listing, and cannot post the same teach
-  skill twice. Violations throw `InvalidSwapException`.
+- **Points:** UG earns 10 points per swap, PG earns 20. The Students & Points
+  page shows a **live leaderboard** of the top 3 students by points.
+- **Listings:** students cannot swap with their own listing and cannot post
+  the same teach skill twice. Owners can **remove their own listing** (the
+  array shifts to close the gap; new listing IDs never collide with removed
+  ones). Violations throw `InvalidSwapException`.
 - Invalid input (empty fields, unknown IDs, no listing selected) is caught and
   shown as a dialog — the program never crashes.
 
