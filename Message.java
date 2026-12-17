@@ -10,6 +10,8 @@
 public class Message {
     /** Marker for a normal chat message. */
     public static final String TEXT = "TEXT";
+    /** Read-only chat notice generated from a terminated swap. */
+    public static final String TERMINATION = "TERMINATION";
     /** Marker for a swap request that can be accepted or declined. */
     public static final String REQUEST = "REQUEST";
 

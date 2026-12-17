@@ -6,6 +6,7 @@
 public abstract class User {
     protected String id;
     protected String name;
+    // Lifetime credits for points. Active slots are counted from swap history.
     protected int swapsDone;
 
     public User(String id, String name, int swapsDone) {

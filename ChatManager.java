@@ -37,7 +37,7 @@ public class ChatManager {
     /** Sends a swap request tied to a listing ID; the recipient answers it
      *  later via acceptRequest/declineRequest. */
     public void sendSwapRequest(String fromId, String toId, String postId) throws InvalidSwapException {
-        SkillPost post = findPost(postId);
+        SkillPost post = findPost(postId, toId);
         if (post == null) {
             throw new InvalidSwapException("Listing not found for this request.");
         }
@@ -71,29 +71,38 @@ public class ChatManager {
         saveMessages();
     }
 
-    /** Counts messages exchanged between the two users in either direction. */
+    /** Include termination notices even for swaps recorded without a chat. */
     public int conversationLength(String a, String b) {
-        int count = 0;
-        for (int i = 0; i < messageCount; i++) {
-            Message m = messages[i];
-            if ((m.getFromId().equalsIgnoreCase(a) && m.getToId().equalsIgnoreCase(b))
-                    || (m.getFromId().equalsIgnoreCase(b) && m.getToId().equalsIgnoreCase(a))) {
-                count++;
-            }
-        }
-        return count;
+        return getConversation(a, b, null);
     }
 
-    /** Copies the conversation between two users into the given array
-     *  (oldest first) and returns how many were copied — plain-array style. */
+    /** Project notices from the saved history so a single file update releases both
+     *  slots and notifies both students. A null destination only counts the rows. */
     public int getConversation(String a, String b, Message[] out) {
         int count = 0;
         for (int i = 0; i < messageCount; i++) {
             Message m = messages[i];
             if ((m.getFromId().equalsIgnoreCase(a) && m.getToId().equalsIgnoreCase(b))
                     || (m.getFromId().equalsIgnoreCase(b) && m.getToId().equalsIgnoreCase(a))) {
-                out[count++] = m;
+                if (out != null) out[count] = m;
+                count++;
             }
+        }
+        for (int i = 0; i < manager.swapCount; i++) {
+            SwapRecord swap = manager.swaps[i];
+            if (swap.isActive() || !b.equalsIgnoreCase(swap.partnerOf(a))) continue;
+            if (out != null) {
+                String actor = swap.getTerminatedBy();
+                String time = swap.getTerminatedAt();
+                int position = count;
+                while (position > 0 && out[position - 1].getTimestamp().compareTo(time) > 0) {
+                    out[position] = out[position - 1];
+                    position--;
+                }
+                out[position] = new Message("END-" + i, actor, swap.partnerOf(actor), time,
+                        Message.TERMINATION, swap.getSkillTopic().replace(" <-> ", " ⇄ "));
+            }
+            count++;
         }
         return count;
     }
@@ -119,28 +128,37 @@ public class ChatManager {
         String rest = request.getText().substring(idx + "listing ".length());
         int end = rest.indexOf(':');
         String postId = (end >= 0 ? rest.substring(0, end) : rest).trim();
-        return findPost(postId);
+        return findPost(postId, request.getToId());
     }
 
     /** Linear search for a listing by its ID (null if not found). */
     public SkillPost findPost(String postId) {
+        return findPost(postId, null);
+    }
+
+    // Some existing listings share the same ID but have different owners.
+    private SkillPost findPost(String postId, String ownerId) {
         if (postId == null) return null;
         for (int i = 0; i < manager.postCount; i++) {
-            if (manager.posts[i].getPostId().equalsIgnoreCase(postId.trim())) {
+            if (manager.posts[i].getPostId().equalsIgnoreCase(postId.trim())
+                    && (ownerId == null || manager.posts[i].getOwnerId().equalsIgnoreCase(ownerId))) {
                 return manager.posts[i];
             }
         }
         return null;
     }
 
-    /** Appends a message to the array, growing it when full (plain arrays). */
-    private void store(Message m) {
+    private void append(Message m) {
         if (messageCount == messages.length) {
             Message[] bigger = new Message[messageCount * 2];
             for (int i = 0; i < messageCount; i++) bigger[i] = messages[i];
             messages = bigger;
         }
         messages[messageCount++] = m;
+    }
+
+    private void store(Message m) {
+        append(m);
         saveMessages();
     }
 
@@ -190,7 +208,7 @@ public class ChatManager {
             while ((line = br.readLine()) != null) {
                 String[] p = line.split("\\|", 6);
                 if (p.length == 6) {
-                    messages[messageCount++] = new Message(p[0], p[1], p[2], p[3], p[4], p[5]);
+                    append(new Message(p[0], p[1], p[2], p[3], p[4], p[5]));
                 }
             }
         } catch (Exception e) {

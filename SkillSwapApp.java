@@ -12,7 +12,7 @@ import javax.swing.event.*;
  * SkillSwapApp — the Java Swing GUI (frontend) of SkillSwap UM.
  *
  * All processing is delegated to the SkillManager backend: this class only
- * builds the four pages (Marketplace, Students & Points, Swap History,
+ * builds the five pages (Marketplace, Students & Points, Messages, Swap History,
  * Study Advisor), collects user input, and displays results or errors.
  * Custom-painted components give the app its card/rounded-button look.
  */
@@ -51,10 +51,16 @@ public class SkillSwapApp extends JFrame {
     private final JButton removePost = button("Remove my listing", Color.WHITE, INK);
     private final JTextField studentSearch = new JTextField(20);
     private final JComboBox<String> level = new JComboBox<>(new String[]{"All study levels","Undergraduate","Postgraduate"});
+    private final JPanel leaderboard = panel(new BorderLayout());
     private final JPanel studentRows = panel(new GridLayout(0,1,0,6));
     private final DefaultListModel<SwapRecord> exchangeModel = new DefaultListModel<>();
     private final JList<SwapRecord> historyList = new JList<>(exchangeModel);
     private final JPanel exchangeDetails = panel(new BorderLayout());
+    private final JLabel swapUsage = label("", 15, true);
+    private final JProgressBar swapProgress = new JProgressBar();
+    private final JPanel quotaBanner = rounded(new BorderLayout(12, 0), LIGHT[2], 14);
+    private final JButton[] historyFilters = new JButton[3];
+    private int historyFilter = 0;
     private final DefaultListModel<String> partnerModel = new DefaultListModel<>();
     private final JList<String> partnerList = new JList<>(partnerModel);
     private final JPanel chatLog = panel(new GridLayout(0, 1, 0, 6));
@@ -63,7 +69,7 @@ public class SkillSwapApp extends JFrame {
     private int chatPartnerIndex = -1;
     private int active = 0, selected = -1;
 
-    /** Builds the window: header with navigation, the four pages, then
+    /** Builds the window: header with navigation, the five pages, then
      *  selects the first student and refreshes all views. */
     public SkillSwapApp() {
         super("SkillSwap UM — Peer Knowledge Sharing");
@@ -146,7 +152,7 @@ public class SkillSwapApp extends JFrame {
         return b;
     }
 
-    /** Top bar: brand, the four nav buttons (showPage), and the student
+    /** Top bar: brand, the five nav buttons (showPage), and the student
      *  profile dropdown used to switch the active student or register. */
     private JPanel header() {
         JPanel bar = panel(new BorderLayout(10, 0));
@@ -159,8 +165,27 @@ public class SkillSwapApp extends JFrame {
         name.setForeground(Color.WHITE);
         brand.add(name);
         bar.add(brand, BorderLayout.WEST);
-        JPanel links = panel(new FlowLayout(FlowLayout.CENTER, 4, 0));
         Color[] accents = {new Color(0xFFE1E4), new Color(0xDCDEFF), new Color(0xFFE3B3), new Color(0xD7F0E0), new Color(0xCEF1E4)};
+        // Keep all five tabs reachable when the frame is too narrow for the icons.
+        JPanel links = new JPanel(new FlowLayout(FlowLayout.CENTER, 4, 0)) {
+            private int fullWidth;
+            private boolean compact;
+
+            @Override public void doLayout() {
+                if (fullWidth == 0) fullWidth = getPreferredSize().width;
+                boolean narrow = getWidth() < fullWidth;
+                if (compact != narrow) {
+                    compact = narrow;
+                    for (int i = 0; i < nav.length; i++) {
+                        nav[i].setIcon(compact ? null : new NavIcon(i, accents[i]));
+                        nav[i].setFont(nav[i].getFont().deriveFont(compact ? 12f : 13f));
+                        pad(nav[i], 9, compact ? 5 : 12);
+                    }
+                }
+                super.doLayout();
+            }
+        };
+        links.setOpaque(false);
         for (int i = 0; i < nav.length; i++) {
             final int index = i;
             nav[i] = button(TABS[i], SURFACE, INK);
@@ -221,7 +246,18 @@ public class SkillSwapApp extends JFrame {
         JPanel align = panel(new GridBagLayout());
         align.add(finder);
         heading.add(align, BorderLayout.EAST);
-        p.add(heading, BorderLayout.NORTH);
+        JPanel top = panel(new BorderLayout(0, 8));
+        top.add(heading, BorderLayout.NORTH);
+        pad(quotaBanner, 6, 12);
+        quotaBanner.add(label("Swap limit reached. Terminate an active swap to free a slot.", 14, true));
+        JButton manage = button("Manage swaps →", Color.WHITE, INK);
+        manage.addActionListener(e -> {
+            selectHistoryFilter(1);
+            showPage(3);
+        });
+        quotaBanner.add(manage, BorderLayout.EAST);
+        top.add(quotaBanner, BorderLayout.SOUTH);
+        p.add(top, BorderLayout.NORTH);
 
         JPanel list = panel(new BorderLayout());
         list.add(grid, BorderLayout.NORTH);
@@ -293,7 +329,7 @@ public class SkillSwapApp extends JFrame {
             }
         }
         refreshCards();
-        refreshHistory();
+        selectHistoryFilter(0);
         refreshChatPartners();
         chatPartnerIndex = -1;
         refreshChat();
@@ -568,7 +604,7 @@ public class SkillSwapApp extends JFrame {
         add.addActionListener(e -> register());
         JPanel top = panel(new BorderLayout(0, 15));
         top.add(heading(TABS[1], "View student profiles, swap usage and points.", add), BorderLayout.NORTH);
-        top.add(leaderboardPanel(), BorderLayout.SOUTH);
+        top.add(leaderboard, BorderLayout.SOUTH);
         JPanel filters = rounded(new BorderLayout(12,0), SURFACE, 16);
         pad(filters, 10, 14);
         JLabel searchLabel = label("Search by name or ID", 14, true);
@@ -651,9 +687,10 @@ public class SkillSwapApp extends JFrame {
             row.add(identity);
             row.add(badge(fullRole, u.getRole().equals("UG") ? LIGHT[1] : LIGHT[2]));
             JPanel usage = panel(new GridLayout(2,1,0,3));
-            usage.add(label(u.getSwapsDone()+" of "+u.getMaxSwaps()+" swaps",14,false));
+            int used = manager.activeSwaps(u.getId());
+            usage.add(label(used+" of "+u.getMaxSwaps()+" active swaps",14,false));
             JProgressBar progress = new JProgressBar(0,u.getMaxSwaps());
-            progress.setValue(u.getSwapsDone());
+            progress.setValue(used);
             progress.setForeground(PURPLE);
             usage.add(progress);
             row.add(usage);
@@ -700,8 +737,6 @@ public class SkillSwapApp extends JFrame {
         return -1;
     }
 
-    /** Swap History page: list of the active student's exchanges on the
-     *  left, detailed info cards for the chosen exchange on the right. */
     /** Messages page: conversation list on the left, chat bubbles and a
      *  pending swap-request card with Accept/Decline on the right. */
     private JPanel messagesPage() {
@@ -776,13 +811,22 @@ public class SkillSwapApp extends JFrame {
             User partner = manager.users[chatPartnerIndex];
             chatPartner.setText("Chat with " + partner.getName() + " (" + partner.getId() + ")");
             chatInput.setEnabled(true);
-            Message[] thread = new Message[chat.messageCount];
+            Message[] thread = new Message[chat.conversationLength(userId(), partner.getId())];
             int count = chat.getConversation(userId(), partner.getId(), thread);
             Message pending = chat.findPendingRequest(userId(), partner.getId());
             for (int i = 0; i < count; i++) {
                 Message m = thread[i];
                 if (m.getKind().equals(Message.REQUEST)) continue; // request rendered separately
                 boolean mine = m.getFromId().equals(userId());
+                if (Message.TERMINATION.equals(m.getKind())) {
+                    JPanel notice = rounded(new GridLayout(2, 1, 0, 3), Color.WHITE, 14);
+                    pad(notice, 9, 12);
+                    notice.add(label((mine ? "You" : partner.getName()) + " terminated the swap · "
+                            + m.getTimestamp().replace('T', ' ').substring(0, 16), 14, true));
+                    notice.add(label(m.getText() + " · Slot released for both students", 13, false));
+                    chatLog.add(notice);
+                    continue;
+                }
                 JPanel bubble = rounded(new BorderLayout(), mine ? LIGHT[1] : Color.WHITE, 14);
                 pad(bubble, 8, 12);
                 JPanel text = panel(new GridLayout(2, 1, 0, 2));
@@ -848,84 +892,187 @@ public class SkillSwapApp extends JFrame {
 
     private JPanel historyPage() {
         JPanel p = page();
-        JButton back = button("←  Back to marketplace", PURPLE, Color.WHITE);
+        JButton back = button("←  Marketplace", Color.WHITE, INK);
         back.addActionListener(e -> showPage(0));
-        p.add(heading(TABS[3],"Your recorded skill exchanges.", back), BorderLayout.NORTH);
-        JPanel list = rounded(new BorderLayout(0,12),SURFACE,16);
-        pad(list,14,14);
-        list.add(label("Your exchanges",19,true),BorderLayout.NORTH);
+        JPanel top = panel(new BorderLayout(0, 12));
+        top.add(heading(TABS[3], "Manage your active swaps and review past exchanges.", back), BorderLayout.NORTH);
+
+        JPanel toolbar = rounded(new BorderLayout(14, 0), SURFACE, 16);
+        pad(toolbar, 9, 12);
+        JPanel usage = panel(new BorderLayout(0, 5));
+        usage.add(swapUsage, BorderLayout.NORTH);
+        swapProgress.setForeground(PURPLE);
+        swapProgress.setPreferredSize(new Dimension(160, 9));
+        usage.add(swapProgress, BorderLayout.SOUTH);
+        toolbar.add(usage);
+        JPanel filters = panel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        String[] names = {"All", "Active", "Terminated"};
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            historyFilters[i] = button(names[i], Color.WHITE, INK);
+            historyFilters[i].addActionListener(e -> selectHistoryFilter(index));
+            filters.add(historyFilters[i]);
+        }
+        toolbar.add(filters, BorderLayout.EAST);
+        top.add(toolbar);
+        p.add(top, BorderLayout.NORTH);
+
+        JPanel list = rounded(new BorderLayout(0, 10), SURFACE, 16);
+        pad(list, 12, 12);
+        list.add(label("Your exchanges", 18, true), BorderLayout.NORTH);
         historyList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        historyList.setBackground(PAPER);
+        historyList.setBackground(SURFACE);
+        historyList.setFixedCellWidth(278);
         historyList.setCellRenderer((items, swap, index, chosen, focus) -> {
-            JPanel card = rounded(new GridLayout(2,1,0,4), chosen ? LIGHT[1] : Color.WHITE, 14);
-            pad(card,10,12);
-            card.add(label(swap.getSwapId(),16,true));
-            card.add(label(studentName(swap.getRequesterId())+" ⇄ "+studentName(swap.getProviderId()),14,false));
+            JPanel card = rounded(new BorderLayout(0, 5), chosen ? LIGHT[1] : Color.WHITE, 14);
+            card.setBorder(new EmptyBorder(8, 11, 10, 11));
+            JPanel title = panel(new BorderLayout(6, 0));
+            title.add(label(studentName(swap.partnerOf(userId())), 15, true));
+            title.add(statusBadge(swap), BorderLayout.EAST);
+            card.add(title, BorderLayout.NORTH);
+            card.add(label(swap.getSkillTopic().replace(" <-> ", " ⇄ "), 13, false));
             return card;
         });
         historyList.addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) showExchange(); });
-        list.add(scrollPane(historyList));
-        list.setPreferredSize(new Dimension(265,200));
-        JPanel split = panel(new BorderLayout(14,0));
+        JScrollPane entries = scrollPane(historyList);
+        entries.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        entries.getViewport().setBackground(SURFACE);
+        list.add(entries);
+        list.setPreferredSize(new Dimension(310, 200));
+        JPanel split = panel(new BorderLayout(14, 0));
         split.add(list, BorderLayout.WEST);
         split.add(scrollPane(exchangeDetails));
         p.add(split);
         return p;
     }
 
-    /** Refills the history list with swaps involving the active student,
-     *  newest first, keeping the previous selection when possible. */
+    private JPanel statusBadge(SwapRecord swap) {
+        JPanel tag = rounded(new BorderLayout(), swap.isActive() ? LIGHT[3] : new Color(0xE6E6EC), 18);
+        pad(tag, 4, 9);
+        JLabel state = label(swap.isActive() ? "Active" : "Terminated", 12, true);
+        state.setForeground(swap.isActive() ? new Color(0x126548) : MUTED);
+        tag.add(state);
+        return tag;
+    }
+
+    private void selectHistoryFilter(int filter) {
+        historyFilter = filter;
+        for (int i = 0; i < historyFilters.length; i++) {
+            historyFilters[i].setBackground(i == filter ? PURPLE : Color.WHITE);
+            historyFilters[i].setForeground(i == filter ? Color.WHITE : INK);
+        }
+        refreshHistory();
+    }
+
     private void refreshHistory() {
+        int used = manager.activeSwaps(userId());
+        int limit = manager.users[active].getMaxSwaps();
+        int free = limit - used;
+        swapUsage.setText("Active swaps   " + used + " / " + limit + "     ·     "
+                + (free <= 0 ? "Limit reached" : free + (free == 1 ? " slot available" : " slots available")));
+        swapProgress.setMaximum(limit);
+        swapProgress.setValue(used);
+        quotaBanner.setVisible(free <= 0);
+
         SwapRecord previous = historyList.getSelectedValue();
         exchangeModel.clear();
         for (int i = manager.swapCount - 1; i >= 0; i--) {
             SwapRecord s = manager.swaps[i];
-            if (userId().equals(s.getRequesterId()) || userId().equals(s.getProviderId()))
-                exchangeModel.addElement(s);
+            if (!s.involves(userId())) continue;
+            if (historyFilter == 1 && !s.isActive()) continue;
+            if (historyFilter == 2 && s.isActive()) continue;
+            exchangeModel.addElement(s);
         }
         if (!exchangeModel.isEmpty()) {
-            int index = exchangeModel.indexOf(previous);
-            historyList.setSelectedIndex(Math.max(0,index));
+            int index = Math.max(0, exchangeModel.indexOf(previous));
+            historyList.setSelectedIndex(index);
+            historyList.ensureIndexIsVisible(index);
         }
         showExchange();
     }
 
     private JPanel infoCard(String title, String value, Color colour) {
-        JPanel card = rounded(new GridLayout(2,1,0,6), colour, 18);
-        pad(card,16,15);
-        card.add(label(title,14,false));
-        JLabel text = label(value,18,true);
+        JPanel card = rounded(new GridLayout(2, 1, 0, 6), colour, 18);
+        pad(card, 14, 15);
+        card.add(label(title, 14, false));
+        JLabel text = label(value, 18, true);
         text.setToolTipText(value);
         card.add(text);
         return card;
     }
 
-    /** Renders the selected SwapRecord as detail cards (requester, provider,
-     *  and the learned/taught skills parsed from the "a <-> b" topic). */
     private void showExchange() {
         exchangeDetails.removeAll();
-        SwapRecord s = historyList.getSelectedValue();
-        JPanel stack = panel(new GridLayout(0,1,0,10));
-        if (s == null) {
-            stack.add(infoCard("Swap history", "No exchanges recorded for this student yet.", SURFACE));
+        SwapRecord swap = historyList.getSelectedValue();
+        JPanel stack = panel(new BorderLayout(0, 12));
+        if (swap == null) {
+            String empty = historyFilter == 0 ? "No swaps recorded yet."
+                    : historyFilter == 1 ? "No active swaps." : "No terminated swaps.";
+            stack.add(infoCard("Swap History", empty, SURFACE));
         } else {
-            String requester = studentName(s.getRequesterId());
-            stack.add(infoCard("Exchange details", s.getSwapId()+" · Recorded exchange", SURFACE));
-            JPanel people = panel(new GridLayout(1,2,10,0));
-            people.add(infoCard("Requester", requester+" ("+s.getRequesterId()+")", LIGHT[1]));
-            people.add(infoCard("Provider", studentName(s.getProviderId())+" ("+s.getProviderId()+")", LIGHT[0]));
-            stack.add(people);
-            String[] skills = s.getSkillTopic().split(" <-> ",2);
+            String partnerId = swap.partnerOf(userId());
+            String name = studentName(partnerId);
+            boolean requester = userId().equalsIgnoreCase(swap.getRequesterId());
+            JPanel summary = rounded(new BorderLayout(8, 6), Color.WHITE, 16);
+            pad(summary, 14, 16);
+            summary.add(label("Swap with " + name, 20, true));
+            summary.add(statusBadge(swap), BorderLayout.EAST);
+            JLabel caption = label(swap.getSwapId() + "   ·   " + partnerId + "   ·   Requested by "
+                    + studentName(swap.getRequesterId()), 13, false);
+            caption.setForeground(MUTED);
+            summary.add(caption, BorderLayout.SOUTH);
+            stack.add(summary, BorderLayout.NORTH);
+
+            String[] skills = swap.getSkillTopic().split(" <-> ", 2);
             if (skills.length == 2) {
-                JPanel topics = panel(new GridLayout(1,2,10,0));
-                topics.add(infoCard(requester+" learns", skills[0], LIGHT[3]));
-                topics.add(infoCard(requester+" teaches", skills[1], LIGHT[2]));
+                JPanel topics = panel(new GridLayout(1, 2, 10, 0));
+                topics.add(infoCard("You learn", skills[requester ? 0 : 1], LIGHT[3]));
+                topics.add(infoCard("You teach", skills[requester ? 1 : 0], LIGHT[2]));
                 stack.add(topics);
-            } else stack.add(infoCard("Recorded topic",s.getSkillTopic(),LIGHT[3]));
+            } else stack.add(infoCard("Recorded topic", swap.getSkillTopic(), LIGHT[3]));
+
+            JPanel actions = rounded(new BorderLayout(10, 0), SURFACE, 16);
+            pad(actions, 12, 14);
+            JPanel notes = panel(new GridLayout(2, 1, 0, 4));
+            if (swap.isActive()) {
+                notes.add(label("Free a slot for both students", 14, true));
+                notes.add(label("Both keep their earned points.", 13, false));
+                JButton terminate = button("Terminate swap", new Color(0xFFE3E3), new Color(0x992532));
+                terminate.addActionListener(e -> confirmTermination(swap));
+                actions.add(terminate, BorderLayout.EAST);
+            } else {
+                String when = swap.getTerminatedAt().replace('T', ' ').substring(0, 16);
+                notes.add(label("Terminated by " + studentName(swap.getTerminatedBy()) + "   ·   " + when, 14, true));
+                notes.add(label("Both slots released. Earned points kept.", 13, false));
+            }
+            actions.add(notes);
+            stack.add(actions, BorderLayout.SOUTH);
         }
         exchangeDetails.add(stack, BorderLayout.NORTH);
         exchangeDetails.revalidate();
         exchangeDetails.repaint();
+    }
+
+    private void confirmTermination(SwapRecord swap) {
+        String partnerName = studentName(swap.partnerOf(userId()));
+        int used = manager.activeSwaps(userId());
+        int limit = manager.users[active].getMaxSwaps();
+        String message = "End your swap with " + partnerName + "?\n"
+                + swap.getSkillTopic().replace(" <-> ", " ⇄ ") + "\n\n"
+                + "Your active swaps: " + used + "/" + limit + " → " + (used - 1) + "/" + limit
+                + "\nBoth students regain one slot and keep their points."
+                + "\nThis swap will stay in history. This action is permanent.";
+        Object[] options = {"Cancel", "Terminate swap"};
+        int choice = JOptionPane.showOptionDialog(this, message, "Terminate swap?",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+        if (choice != 1) return;
+        try {
+            SwapRecord ended = manager.terminateSwap(swap, userId());
+            refreshTables();
+            refreshChat();
+            if (historyFilter == 1) selectHistoryFilter(0);
+            historyList.setSelectedValue(ended, true);
+        } catch (InvalidSwapException e) { error(e); }
     }
 
     /** Refreshes every data-driven view after a backend change. */
@@ -936,25 +1083,12 @@ public class SkillSwapApp extends JFrame {
         refreshChatPartners();
     }
 
-    /** Locates the leaderboard strip inside the Students page and swaps it
-     *  for a freshly built one, so ranks update after points change. */
+    /** Update only the Students & Points strip, leaving the marketplace quota banner in place. */
     private void rebindLeaderboard() {
-        for (java.awt.Component c : body.getComponents()) {
-            if (c instanceof JPanel page && page.getLayout() instanceof BorderLayout) {
-                java.awt.Component north = ((BorderLayout) page.getLayout()).getLayoutComponent(BorderLayout.NORTH);
-                if (north instanceof JPanel top && top.getLayout() instanceof BorderLayout) {
-                    java.awt.Component south = ((BorderLayout) top.getLayout()).getLayoutComponent(BorderLayout.SOUTH);
-                    if (south != null) {
-                        int idx = top.getComponentZOrder(south);
-                        top.remove(south);
-                        top.add(leaderboardPanel(), BorderLayout.SOUTH, idx);
-                        top.revalidate();
-                        top.repaint();
-                        return;
-                    }
-                }
-            }
-        }
+        leaderboard.removeAll();
+        leaderboard.add(leaderboardPanel());
+        leaderboard.revalidate();
+        leaderboard.repaint();
     }
 
     /** Removes the selected listing when the active student owns it; the

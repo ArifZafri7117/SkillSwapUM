@@ -89,7 +89,7 @@ PG|P001|Daniel|0
 
 - `role`: `UG` (Undergraduate) or `PG` (Postgraduate)
 - `id`: student matric ID
-- `swapsDone`: number of completed swaps
+- `swapsDone`: lifetime swap credits used to calculate points. Active usage comes from swap history.
 
 ### posts.txt — `postId|ownerId|ownerName|teachSkill|learnSkill`
 
@@ -101,13 +101,17 @@ L1|S001|Aisyah|Java OOP|Calculus
 - `teachSkill`: skill the owner offers
 - `learnSkill`: skill the owner wants in return
 
-### swaps.txt — `swapId|requesterId|providerId|skillTopic`
+### swaps.txt — `swapId|requesterId|providerId|skillTopic|status`
 
 ```
-SW1|S002|S001|Calculus <-> Java OOP
+SW1|S002|S001|Calculus <-> Java OOP|ACTIVE
+SW2|S001|P001|Python <-> Writing|TERMINATED|S001|2026-12-17T10:30:00
 ```
 
-- `skillTopic`: format `taught skill <-> requested skill`
+- The topic records the skill offered by the provider and the skill they want.
+- Older four-field records load as active. Terminated entries include the ID of
+  the student who ended the swap and the local time. Messages displays a notice
+  for both students from this same record, including after a restart.
 
 ### messages.txt — `msgId|fromId|toId|timestamp|kind|text`
 
@@ -130,8 +134,15 @@ request to the listing's owner through the chat; the owner then chooses
 quotas and all validation still apply) or **Decline**. All chat logic lives
 in the `ChatManager` backend — messages are stored in a plain `Message[]`
 array with an `int` counter, persisted to `messages.txt`, and reloaded on
-restart. Accepting or declining requires consent, so a swap is only recorded
-when both students agree.
+restart. Accepting a request checks both students’ quotas.
+
+## Terminating a swap
+
+In **Swap History**, select an active exchange, choose **Terminate swap** and
+confirm. Either participant can end the exchange. Both regain one slot and
+keep their points. Terminated records remain visible under **All** and
+**Terminated**. At the limit, **Manage swaps** opens the active list from
+Marketplace. Pending requests use no slots until accepted.
 
 ### ai_log.txt
 
@@ -145,10 +156,13 @@ Timestamped log of every AI prompt and reply shown to the user
 - **Consensual swaps only:** the marketplace has no direct "record" button —
   every swap starts as a chat request and is recorded only when the listing's
   owner presses **Accept** (quotas and validation still apply).
-- **Swap quota (polymorphism via abstract `User`):** Undergraduate max 3 swaps,
-  Postgraduate max 6 swaps. Exceeding the quota throws `QuotaExceededException`.
-- **Points:** UG earns 10 points per swap, PG earns 20. The Students & Points
-  page shows a **live leaderboard** of the top 3 students by points.
+- **Active swap quota** — undergraduates have 3 slots and postgraduates have 6.
+  Accepting a swap raises `QuotaExceededException` if either
+  participant has no free slots.
+- **Points** — UG earns 10 points and PG earns 20 for a new exchange. Repeating
+  the same exchange with the same partner and teaching the same skills earns
+  no additional points. Existing credits are preserved.
+  Students & Points shows a live leaderboard of the top three students.
 - **Listings:** students cannot swap with their own listing and cannot post
   the same teach skill twice. Owners can **remove their own listing** (the
   array shifts to close the gap; new listing IDs never collide with removed

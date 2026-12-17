@@ -7,6 +7,9 @@
  * users.txt / posts.txt / swaps.txt, reloading them on startup.
  */
 import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 public class SkillManager {
     public User[] users = new User[50];
@@ -118,22 +121,92 @@ public class SkillManager {
         if (post.getOwnerId().equalsIgnoreCase(requester.getId())) {
             throw new InvalidSwapException("You cannot swap with your own listing!");
         }
-        if (requester.getSwapsDone() >= requester.getMaxSwaps()) {
-            throw new QuotaExceededException(requester.getName() + " (" + requester.getRole() +
-                    ") reached max limit of " + requester.getMaxSwaps() + " swaps!");
-        }
+        if (provider == null) throw new InvalidSwapException("Listing owner not found.");
+        checkQuota(requester);
+        checkQuota(provider);
 
-        requester.addSwap();
-        if (provider != null) {
+        String topic = post.getTeachSkill() + " <-> " + post.getLearnSkill();
+        boolean credit = !previouslyCredited(requester, provider, post);
+        ensureSwapCapacity();
+        swaps[swapCount] = new SwapRecord(nextSwapId(), requester.getId(), provider.getId(), topic);
+        swapCount++;
+        if (credit) {
+            requester.addSwap();
             provider.addSwap();
         }
-        swaps[swapCount++] = new SwapRecord(
-                "SW" + (swapCount + 1),
-                requester.getId(),
-                post.getOwnerId(),
-                post.getTeachSkill() + " <-> " + post.getLearnSkill()
-        );
         saveData();
+    }
+
+    /** Both students use a slot for as long as their shared record is active. */
+    public int activeSwaps(String userId) {
+        int count = 0;
+        for (int i = 0; i < swapCount; i++) {
+            if (swaps[i].isActive() && swaps[i].involves(userId)) count++;
+        }
+        return count;
+    }
+
+    private void checkQuota(User student) throws QuotaExceededException {
+        if (activeSwaps(student.getId()) >= student.getMaxSwaps()) {
+            throw new QuotaExceededException(student.getName() + " has reached the limit of "
+                    + student.getMaxSwaps() + " active swaps. End a swap in Swap History first.");
+        }
+    }
+
+    /** Reopening the same exchange, including via the reciprocal listing, earns no extra points. */
+    private boolean previouslyCredited(User requester, User provider, SkillPost post) {
+        String topic = post.getTeachSkill() + " <-> " + post.getLearnSkill();
+        String reverse = post.getLearnSkill() + " <-> " + post.getTeachSkill();
+        for (int i = 0; i < swapCount; i++) {
+            SwapRecord swap = swaps[i];
+            if (!provider.getId().equalsIgnoreCase(swap.partnerOf(requester.getId()))) continue;
+            boolean sameDirection = requester.getId().equalsIgnoreCase(swap.getRequesterId());
+            if (swap.getSkillTopic().equalsIgnoreCase(sameDirection ? topic : reverse)) return true;
+        }
+        return false;
+    }
+
+    /** Select by record identity because some legacy histories have duplicate IDs. */
+    public SwapRecord terminateSwap(SwapRecord selected, String studentId) throws InvalidSwapException {
+        User student = findUser(studentId);
+        if (selected == null || student == null || !selected.involves(student.getId())) {
+            throw new InvalidSwapException("Select one of your own swaps.");
+        }
+        int index = 0;
+        while (index < swapCount && swaps[index] != selected) index++;
+        if (index == swapCount || !selected.isActive()) {
+            throw new InvalidSwapException("This swap is no longer active.");
+        }
+        SwapRecord ended = selected.terminatedBy(student.getId());
+        swaps[index] = ended;
+        try {
+            saveSwaps();
+        } catch (IOException e) {
+            swaps[index] = selected;
+            throw new InvalidSwapException("Could not save swap history. The swap is still active.");
+        }
+        return ended;
+    }
+
+    private void ensureSwapCapacity() {
+        if (swapCount == swaps.length) {
+            SwapRecord[] larger = new SwapRecord[swaps.length * 2];
+            System.arraycopy(swaps, 0, larger, 0, swapCount);
+            swaps = larger;
+        }
+    }
+
+    private String nextSwapId() {
+        int number = swapCount + 1;
+        while (hasSwapId("SW" + number)) number++;
+        return "SW" + number;
+    }
+
+    private boolean hasSwapId(String id) {
+        for (int i = 0; i < swapCount; i++) {
+            if (swaps[i].getSwapId().equalsIgnoreCase(id)) return true;
+        }
+        return false;
     }
 
     /** Linear search for the array index of the given listing (-1 if absent). */
@@ -222,12 +295,27 @@ public class SkillManager {
             System.out.println("Save posts error: " + e.getMessage());
         }
 
-        try (PrintWriter out = new PrintWriter(new FileWriter("swaps.txt"))) {
-            for (int i = 0; i < swapCount; i++) {
-                out.println(swaps[i].toFileLine());
-            }
+        try {
+            saveSwaps();
         } catch (IOException e) {
             System.out.println("Save swaps error: " + e.getMessage());
+        }
+    }
+
+    /** Replace the history only after the complete new file has been written. */
+    private void saveSwaps() throws IOException {
+        Path file = new File("swaps.txt").toPath().toAbsolutePath();
+        Path temp = Files.createTempFile(file.getParent(), "swaps-", ".tmp");
+        try {
+            try (BufferedWriter out = new BufferedWriter(new FileWriter(temp.toFile()))) {
+                for (int i = 0; i < swapCount; i++) {
+                    out.write(swaps[i].toFileLine());
+                    out.newLine();
+                }
+            }
+            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
         }
     }
 
@@ -273,8 +361,12 @@ public class SkillManager {
                 String line;
                 while ((line = br.readLine()) != null) {
                     String[] p = line.split("\\|");
-                    if (p.length == 4) {
+                    ensureSwapCapacity();
+                    if (p.length == 4 || (p.length == 5 && "ACTIVE".equals(p[4]))) {
                         swaps[swapCount++] = new SwapRecord(p[0], p[1], p[2], p[3]);
+                    } else if (p.length == 7 && "TERMINATED".equals(p[4]) && p[6].length() >= 16
+                            && (p[5].equalsIgnoreCase(p[1]) || p[5].equalsIgnoreCase(p[2]))) {
+                        swaps[swapCount++] = new SwapRecord(p[0], p[1], p[2], p[3], p[5], p[6]);
                     }
                 }
             } catch (Exception e) {
